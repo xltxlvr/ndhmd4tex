@@ -3135,7 +3135,8 @@ works is a measured fact — contrary to common belief, xelatex takes it.)
 | Format | Handling |
 |---|---|
 | `.tif` `.tiff` `.webp` `.gif` | converted to PNG with Pillow |
-| `.svg` `.ai` `.psd` | kept as-is, with a note |
+| `.svg` `.svgz` | converted to PDF (PNG for magick) by inkscape → rsvg-convert → magick |
+| `.ai` `.psd` | kept as-is, with a note |
 
 The converted file is written **beside the original**: `photo.webp` becomes
 `photo-webp.png`. Keeping the original extension in the name stops `p.webp`
@@ -3146,10 +3147,18 @@ way back if a link dies.
 **Pillow is an optional dependency.** Without it the tool works normally and
 simply explains what to install when it meets a format that needs converting.
 
-`.svg` is left alone because rasterizing a vector is a loss, and converting to
-PDF needs inkscape or rsvg-convert, neither of which is guaranteed to exist.
-You get the file; what to do with it — convert it, use `\usepackage{svg}` with
-`-shell-escape`, or pick a different image — is your call.
+`.svg`/`.svgz` are converted next to the original when an external tool is
+available, and the `.tex` names `figure-svg.pdf` (the original is kept). Tools are
+tried in the order of `svg_tools` — by default `inkscape`, `rsvg-convert`, `magick`.
+They are searched for on PATH and in the usual install locations (macOS
+`/Applications/Inkscape.app/Contents/MacOS`, Homebrew, snap, and Inkscape/ImageMagick
+under Windows `Program Files*`). inkscape and rsvg-convert produce vector PDF;
+magick is raster, so it only makes a 300 dpi PNG (`figure-svg.png`). A conversion
+newer than the original is reused. If every tool fails, the tools tried are
+reported and the file is handed back as before (use `\usepackage{svg}` with
+`-shell-escape`, convert it yourself, or pick another image). `svg: off` (YAML
+`off`/`no` too) skips conversion and only prints the note. wmf, `.ai` and `.psd`
+are not handled.
 
 #### Animation (not a selling point)
 

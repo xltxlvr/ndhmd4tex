@@ -2906,7 +2906,8 @@ LaTeX이 그대로 받는 것은 `.pdf` `.png` `.jpg` `.eps` `.bmp` 정도다.
 | 형식 | 처리 |
 |---|---|
 | `.tif` `.tiff` `.webp` `.gif` | Pillow로 PNG 변환 |
-| `.svg` `.ai` `.psd` | 받아만 두고 알림 |
+| `.svg` `.svgz` | inkscape → rsvg-convert → magick 순으로 PDF(magick 은 PNG)로 변환 |
+| `.ai` `.psd` | 받아만 두고 알림 |
 
 변환본은 **원본 옆에 나란히** 만든다. `사진.webp` → `사진-webp.png`.
 원본 확장자를 이름에 남기는 것은 `p.webp`와 `p.tiff`가 둘 다 `p.png`가 되어
@@ -2916,10 +2917,16 @@ LaTeX이 그대로 받는 것은 `.pdf` `.png` `.jpg` `.eps` `.bmp` 정도다.
 **Pillow는 선택적 의존성이다.** 없어도 도구는 정상 동작하며, 변환이 필요한
 형식을 만났을 때만 설치를 안내한다. 필요하면 `pip install Pillow`.
 
-`.svg`는 벡터라 래스터화가 손해이고, PDF로 바꾸려면 inkscape나 rsvg-convert가
-있어야 하는데 그 보장이 없다. 그래서 변환하지 않고 파일만 손에 쥐어준다 —
-PDF로 바꾸든, `\usepackage{svg}`와 `-shell-escape`를 쓰든, 다른 그림으로
-바꾸든 저자가 고르면 된다.
+`.svg`/`.svgz`는 외부 도구가 있으면 원본 옆에 `그림-svg.pdf`로 바꿔 `.tex`에는
+그 이름을 적는다(원본은 그대로 둔다). 도구는 `svg_tools`의 순서대로 찾는다 —
+기본 `inkscape`, `rsvg-convert`, `magick`. 찾는 곳은 PATH와 흔한 설치 위치
+(맥 `/Applications/Inkscape.app/Contents/MacOS`, Homebrew, snap, 윈도 `Program Files*`
+아래의 Inkscape·ImageMagick)다. inkscape·rsvg-convert 는 벡터 PDF를 만들고,
+magick 은 래스터라서 300 dpi PNG(`그림-svg.png`)로만 만든다. 변환본이 원본보다
+새로우면 다시 만들지 않는다. 모두 실패하면 시도한 도구를 알리고 이전처럼
+저자에게 넘긴다(`\usepackage{svg}`와 `-shell-escape`를 쓰거나, 직접 PDF로 바꾸거나,
+다른 그림을 쓴다). `svg: off`(YAML의 `off`/`no`도 같음)면 변환하지 않고 알림만 낸다.
+wmf, `.ai`, `.psd`는 다루지 않는다.
 
 #### 애니메이션 (내세울 것은 못 된다)
 

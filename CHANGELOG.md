@@ -1,5 +1,9 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.29.0
+
+- SVG(`.svg`, `.svgz`) 그림을 외부 도구로 PDF로 바꿔 넣는다. `svg_tools`(기본 inkscape, rsvg-convert, magick)의 순서대로 PATH와 흔한 설치 위치(맥 `/Applications/Inkscape.app/…`, Homebrew, snap, 윈도 `Program Files*`)에서 찾아 시도한다. 결과는 원본 옆의 `그림-svg.pdf`(magick 은 래스터라 300 dpi `그림-svg.png`)이고 `.tex`에는 그 이름이 들어간다. 원본은 보관하고, 변환본이 더 새로우면 다시 만들지 않는다. 모두 실패하면 시도한 도구를 알리고 이전처럼 그림을 넘긴다. `svg: off`(YAML `off`/`no` 포함)로 끈다. wmf·`.ai`·`.psd`는 다루지 않는다. 가이드 형식 변환 절.
+
 ## ndhmd2html 0.9.0
 
 - raw LaTeX 표(`tabular`, `tabularx`, `tabulary`, `tblr`, `longtblr`)를 생략하지 않고 `<table>` 로 옮긴다(EPUB 출판용). 열 정의, `\hline`·booktabs 줄, `\multicolumn`·`\multirow`·`\SetCell`, `\rowcolor`·`\cellcolor`, tblr 의 `cells`/`cell`/`row`/`column`/`hline`/`vline`/`hlines`/`vlines`/`rowhead`/`width`, `longtblr` 의 `caption`/`label` 을 읽고, 정렬·배경색·글자색·굵게·선 굵기와 점선·열 너비 비율(`co=`)을 인라인 스타일로 낸다. 색 이름은 front matter `preamble` 의 `\definecolor`/`\providecolor` 에서 찾는다. 모르는 키는 경고하고 내용은 남기며, 열 정의를 못 읽는 표만 이전처럼 생략한다. 가이드 14장.

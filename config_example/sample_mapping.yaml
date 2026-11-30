@@ -514,6 +514,12 @@ mdash: '\textemdash{}'
 # 클래스나 조사/물결표 처리 패키지)이 정한다.
 escape_chars: ["\\", "&", "%", "#", "_", "$", "{", "}", "^"]
 
+# SVG 그림(0.29.0): auto 면 외부 도구로 PDF 로 바꿔 넣고(원본 옆에 그림-svg.pdf),
+# off 면 바꾸지 않고 알림만 낸다. svg_tools 는 시도할 도구와 순서이다(magick 은
+# PNG 만 만든다).
+# svg: auto
+# svg_tools: [inkscape, rsvg-convert, magick]
+
 # 맨 ~ 도 \textasciitilde{}로 바꾸던 예전 동작으로 되돌리려면:
 # escape_chars: ["\\", "&", "%", "#", "_", "$", "{", "}", "~", "^"]
 #   (\~ 는 이 설정과 무관하게 언제나 그대로 나간다)

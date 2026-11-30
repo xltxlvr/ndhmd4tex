@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.28.1"
+__version__ = "0.29.0"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -617,6 +617,10 @@ DEFAULT_CONFIG = {
     # 모든 ~ 를 \textasciitilde{}로 바꾸던 예전 동작이 필요하면 mapping.yaml
     # 에서 이 목록에 "~" 를 도로 넣으면 된다 — _ESCAPE_MAP에는 남아 있다.
     "escape_chars": ["\\", "&", "%", "#", "_", "$", "{", "}", "^"],
+    # SVG 그림을 PDF(또는 PNG)로 바꿔 넣을지. auto = 외부 도구를 찾아 시도,
+    # off = 바꾸지 않고 알림만. svg_tools 는 시도할 도구와 그 순서이다.
+    "svg": "auto",
+    "svg_tools": ["inkscape", "rsvg-convert", "magick"],
     # \<처럼 알파벳 이름이 아니라서 \[a-zA-Z]+ 매크로 이름 패턴에 안 걸리는
     # "리터럴" 매크로 토큰 목록이다. 한국어 조사 매크로(\는, \으로 등)도
     # 같은 이유로 여기 있다 — 한글 음절이라 이름 패턴에 안 걸리고, 문자
@@ -3673,6 +3677,119 @@ def _split_animation(src, frames_limit):
         return None
 
 
+_TOOL_DIRS = {
+    "inkscape": [
+        "/Applications/Inkscape.app/Contents/MacOS", "/opt/homebrew/bin", "/usr/local/bin",
+        "/snap/bin", "/usr/bin", "/opt/local/bin",
+    ],
+    "rsvg-convert": ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"],
+    "magick": ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"],
+}
+_TOOL_WIN_GLOBS = {
+    "inkscape": ["Inkscape/bin/inkscape.exe", "Inkscape/bin/inkscape.com", "Inkscape/inkscape.exe"],
+    "rsvg-convert": ["*/rsvg-convert.exe", "*/bin/rsvg-convert.exe"],
+    "magick": ["ImageMagick*/magick.exe"],
+}
+_tool_cache = {}
+
+
+def find_external_tool(name):
+    """PATH 와 흔한 설치 위치에서 외부 도구를 찾는다. 없으면 None."""
+    if name in _tool_cache:
+        return _tool_cache[name]
+    found = shutil.which(name)
+    if not found:
+        if os.name == "nt":
+            roots = [os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+                                                 "LOCALAPPDATA")]
+            roots = [r for r in roots if r]
+            if os.environ.get("LOCALAPPDATA"):
+                roots.append(os.path.join(os.environ["LOCALAPPDATA"], "Programs"))
+            import glob
+            for r in roots:
+                for g in _TOOL_WIN_GLOBS.get(name, []):
+                    hits = sorted(glob.glob(os.path.join(r, g)))
+                    if hits:
+                        found = hits[-1]
+                        break
+                if found:
+                    break
+        else:
+            names = [name] + (["convert"] if name == "magick" else [])
+            for d in _TOOL_DIRS.get(name, []):
+                for nm in names:
+                    cand = os.path.join(d, nm)
+                    if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                        found = cand
+                        break
+                if found:
+                    break
+    _tool_cache[name] = found
+    return found
+
+
+def _svg_commands(tool, exe, src, out):
+    """도구별 변환 명령줄(들). 앞의 것이 실패하면 다음 것을 시도한다."""
+    if tool == "inkscape":
+        return [[exe, str(src), "--export-type=pdf", f"--export-filename={out}"],
+                [exe, "-z", str(src), f"--export-pdf={out}"]]          # 0.92 계열
+    if tool == "rsvg-convert":
+        return [[exe, "-f", "pdf", "-o", str(out), str(src)]]
+    if tool == "magick":
+        return [[exe, "-density", "300", "-background", "none", str(src), str(out)]]
+    return []
+
+
+def convert_svg(local, cfg=None):
+    """SVG 를 원본 옆에 PDF(없으면 PNG)로 바꾼다. (결과 경로, 도구 이름) 또는 예외.
+
+    원본은 건드리지 않는다. 변환본이 원본보다 새로우면 다시 만들지 않는다.
+    """
+    local = Path(local)
+    tools = list((cfg or {}).get("svg_tools") or DEFAULT_CONFIG["svg_tools"])
+    stem = local.stem + local.suffix.replace(".", "-")
+    pdf = local.with_name(stem + ".pdf")
+    png = local.with_name(stem + ".png")
+    try:
+        mt = local.stat().st_mtime
+    except OSError:
+        mt = 0
+    for cached in (pdf, png):
+        if cached.is_file() and cached.stat().st_size > 0 and cached.stat().st_mtime >= mt:
+            return cached, None
+    tried = []
+    for tool in tools:
+        exe = find_external_tool(tool)
+        if not exe:
+            tried.append(f"{tool}(없음)")
+            continue
+        out = png if tool == "magick" else pdf
+        tmp = out.with_name(out.stem + ".tmp" + out.suffix)
+        ok = False
+        for cmd in _svg_commands(tool, exe, local, tmp):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=120)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if r.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+                ok = True
+                break
+        if ok:
+            os.replace(tmp, out)
+            print(f"변환: {local} -> {out} ({tool})", file=sys.stderr)
+            return out, tool
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        tried.append(f"{tool}(실패)")
+    raise ImageError(
+        f"SVG 를 바꾸지 못했습니다: {local}\n"
+        f"  시도한 도구: {', '.join(tried) or '없음'}\n"
+        f"  inkscape 나 rsvg-convert 를 설치하거나, 직접 PDF 로 바꾸거나,\n"
+        f"  \\usepackage{{svg}} 와 -shell-escape 를 쓰거나, 다른 그림을 쓰십시오.")
+
+
 def prepare_image(path, base_dir, cfg=None, fetch=False, animation=False):
     """그림 경로를 LaTeX이 쓸 수 있는 형태로 손질한다.
 
@@ -3701,6 +3818,12 @@ def prepare_image(path, base_dir, cfg=None, fetch=False, animation=False):
             return raw, None
 
     ext = local.suffix.lower()
+
+    # YAML 은 off/no 를 거짓으로 읽으므로 그 모양도 "끔"으로 본다.
+    if ext in (".svg", ".svgz") and (cfg or {}).get("svg", "auto") not in (
+            False, None, 0, "off", "false", "no", "0"):
+        out, _tool = convert_svg(local, cfg)
+        return _relpath(out, base_dir), None
 
     if ext in _HANDOFF_EXT:
         raise ImageError(
