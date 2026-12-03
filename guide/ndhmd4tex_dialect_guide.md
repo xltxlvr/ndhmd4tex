@@ -889,6 +889,34 @@ python3 ndhmd4tex.py 책.md --pdfxe
 
 ---
 
+### 1.7. `ndhmd2html --pdf` — LaTeX 없이 바로 PDF로
+
+LaTeX의 섬세한 조판이 필요 없는 가벼운 문서는 ndhmd2html이 HTML을 거쳐 PDF까지 만들 수 있다.
+Chrome, Edge, Chromium 중 하나가 있으면 된다(PATH와 윈도·맥의 흔한 설치 위치에서 찾는다.
+파이썬 `playwright`가 깔려 있으면 그것을 먼저 쓴다).
+
+```bash
+python3 ndhmd2html.py 글.md --pdf              # 글.pdf
+python3 ndhmd2html.py 글.md --pdf --paper A5 --margin "18mm 16mm" --toc
+```
+
+- **매크로**: 모르는 LaTeX 매크로는 HTML의 `<span class="tex-이름">`이 아니라 **글자 그대로**
+  (`\foo{인자}`) 찍는다. 이 동작만 따로 `--unknown-macros literal|span|drop`으로 고를 수 있다.
+  `\textbf` `\emph` `\texttt` 같은 흔한 것과 `\section` 류(한 줄짜리 문단)는 옮기고,
+  `\newpage` `\clearpage`는 쪽 나눔, `\vspace` `\hspace` `\smallskip` `\medskip` `\bigskip`는
+  실제 간격이 된다(`\vspace{1\baselineskip}`도 된다).
+- **수식**은 MathJax가 그린다. 인터넷이 없으면 `--mathjax file:///…/tex-mml-chtml.js`로
+  내려받은 사본을 지정한다.
+- **표**는 마크다운 표·grid 표와 raw `tabular`/`tblr`(ndhmd2html 0.9.0 이후)를 옮긴다.
+- **한계**: 브라우저가 인쇄하므로 각주는 쪽 아래가 아니라 문서 끝에 모이고, 목차에 쪽번호는
+  없다. 쪽번호는 아래 가운데에 들어간다. 이런 것이 중요한 문서는 `ndhmd4tex`로 LaTeX을 거친다.
+- **스타일**: HTML 변환과 같은 `글_simple.css`를 쓴다. 사용자 정의 환경(`:::{inyongmun}` → `.inyongmun`)이나
+  `span` 클래스의 모양은 그 파일에서 고치면 HTML과 PDF에 함께 적용된다(새 class는 빈 규칙으로
+  덧붙는다). PDF 전용 기본값(글꼴, 쪽 나눔 규칙, `@page`)은 `글_print.css`에 한 번 만들어 두고
+  덮어쓰지 않으니 거기서 고친다. 읽는 순서는 `_simple.css` → `_print.css` → `--css 파일`이다.
+  `--paper`/`--margin`을 주면 그 값이 `@page`보다 앞선다.
+- 중간 HTML(`글.pdf-tmp.html`)만 지운다. `--keep-html`이면 남긴다.
+
 ## 2. Front matter
 
 파일 맨 앞에 `---`로 감싼 YAML 블록을 쓴다.

@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -541,6 +541,40 @@ def _anchor(raw, ctx):
     return '<span id="%s" class="label"></span>' % esc_attr(i)
 
 
+# --pdf 에서만 쓰는 매크로: 쪽·간격을 실제로 옮긴다(HTML 에서는 예전처럼 생략).
+def _skip_css(a, mult=1.0):
+    v = (a[0] if a else "").strip()
+    m = re.fullmatch(r"(-?[0-9]*\.?[0-9]+)?\s*\\(?:baselineskip|parskip)", v)
+    if m:
+        return "%.3gem" % (float(m.group(1) or 1) * 1.7 * mult)
+    return _len_css(v)
+
+
+def _p_hspace(a, o, c):
+    css = _skip_css(a)
+    return '<span style="display: inline-block; width: %s;"></span>' % css if css else ""
+
+
+def _p_vspace(a, o, c):
+    css = _skip_css(a)
+    return blk('<div style="height: %s;"></div>' % css) if css else ""
+
+
+def _p_pagebreak(a, o, c):
+    return blk('<div class="pagebreak"></div>')
+
+
+_PRINT_MACROS = {
+    "hspace": _p_hspace, "vspace": _p_vspace,
+    "smallskip": lambda a, o, c: blk('<div style="height: 3pt;"></div>'),
+    "medskip": lambda a, o, c: blk('<div style="height: 6pt;"></div>'),
+    "bigskip": lambda a, o, c: blk('<div style="height: 12pt;"></div>'),
+    "newpage": _p_pagebreak, "clearpage": _p_pagebreak,
+    "cleardoublepage": _p_pagebreak, "pagebreak": _p_pagebreak,
+}
+
+
+
 def _macro(tokstr, ctx):
     if tokstr in _PUNCT_MACROS:
         return _PUNCT_MACROS[tokstr]
@@ -560,11 +594,21 @@ def _macro(tokstr, ctx):
         except (KeyError, TypeError, ValueError):
             ctx.warn(f"html.macros.{name} 템플릿이 인자 {len(args)}개와 맞지 않습니다.")
             return _pass(args, opts, ctx)
+    if getattr(ctx.opts, "pdf", False) and name in _PRINT_MACROS:
+        return _PRINT_MACROS[name](args, opts, ctx)
     fn = _MACROS.get(name)
     if fn is not None:
         return fn(args, opts, ctx)
     if _HANGUL_NAME_RE.fullmatch(name) and not any(a.strip() for a in args):
         return tok("josa", name)          # \이라{}고 같은 조사 활용형
+    mode = getattr(ctx.opts, "unknown_macros", "span")
+    if mode == "literal":
+        # 모르는 매크로는 글자 그대로 보여 준다(\foo[옵션]{인자}). 인자 안의 서식은 처리한다.
+        star = "*" if re.match(r"\\[A-Za-z\uAC00-\uD7A3\u1100-\u11FF]+\*", tokstr) else ""
+        return (esc("\\" + name + star) + "".join(esc("[%s]" % o) for o in opts)
+                + "".join("{" + ctx.inl(a) + "}" for a in args))
+    if mode == "drop":
+        return ""
     inner = ctx.inl(args[-1]) if args else ""
     return '<span class="tex-%s">%s</span>' % (esc_attr(name), inner)
 
@@ -1811,6 +1855,21 @@ def _math_only(b):
     return len(b) == 1 and re.fullmatch(r"\\\(.*\\\)", b[0].strip()) is not None
 
 
+_LATEX_HEADING_RE = re.compile(
+    r"^\\(chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)(?:\[[^\]]*\])?\{(.*)\}\s*$")
+
+
+def _latex_heading_line(line, ctx):
+    """줄 하나짜리 section 매크로를 `## 제목` 으로 바꾼다(mapping 의 headings 대로)."""
+    m = _LATEX_HEADING_RE.match(line.strip())
+    if not m:
+        return line
+    for lvl, name in (ctx.cfg.get("headings") or {}).items():
+        if name == m.group(1):
+            return "%s %s%s" % ("#" * int(lvl), m.group(3), " {*}" if m.group(2) else "")
+    return line
+
+
 def blocks(lines, ctx):
     bl = []
     lead = []           # 각 블록 앞의 <!--ndhmd ...--> 표지 줄(구간 지시)
@@ -1823,6 +1882,9 @@ def blocks(lines, ctx):
             bl.append((b[k:], mark))
         else:                                   # 끝에 남은 표지뿐인 블록
             nd.apply_scope_markers(b, ctx.cfg)
+    for b, _m in bl:
+        if len(b) == 1:
+            b[0] = _latex_heading_line(b[0], ctx)
     kinds = [_kind(b, ctx) for b, _ in bl]
     out = []
     i, n = 0, len(bl)
@@ -3127,6 +3189,8 @@ def build_document(body_html, ctx):
             out.append('<meta name="author" content="%s" />' % text)
     for css in opts.css or []:
         out.append('<link rel="stylesheet" href="%s" />' % esc_attr(css))
+    if getattr(opts, "head_extra", ""):
+        out.append(opts.head_extra)
     if ctx.math and opts.mathjax:
         out.append("<script>window.MathJax = {tex: {tags: 'ams'}};</script>")
         out.append('<script defer="defer" src="%s"></script>' % esc_attr(opts.mathjax))
@@ -3159,6 +3223,115 @@ def load_cfg(meta, src_path, cli_config, map_base=None):
     return cfg
 
 
+# --------------------------------------------------------------------------
+# --pdf : HTML -> (헤드리스 브라우저) -> PDF
+# --------------------------------------------------------------------------
+_PAPERS = {"a4": "A4", "a5": "A5", "b5": "B5", "letter": "letter", "legal": "legal"}
+
+PDF_CSS = """/* %(name)s — ndhmd2html --pdf 의 인쇄용 기본 스타일. 마음대로 고쳐 쓰면 된다.
+   이 파일이 이미 있으면 덮어쓰지 않는다. 사용자 정의 div/span 의 모양은 같은 이름의
+   _simple.css 에서 고치면 HTML 과 PDF 에 함께 적용된다. */
+@page { size: %(paper)s; margin: %(margin)s;
+        @bottom-center { content: counter(page); font-size: 9pt; color: #555; } }
+html { font-size: 10.5pt; }
+body { font-family: "Noto Serif CJK KR", "Noto Serif KR", "Nanum Myeongjo", "NanumMyeongjo",
+       "Batang", "UnBatang", "AppleMyungjo", serif;
+       max-width: none; margin: 0; padding: 0; line-height: 1.7;
+       word-break: keep-all; overflow-wrap: break-word; text-align: justify; }
+code, pre, kbd { font-family: "D2Coding", "Noto Sans Mono CJK KR", "NanumGothicCoding", monospace; }
+pre { white-space: pre-wrap; }
+h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+figure, img, tr, blockquote, pre { break-inside: avoid; }
+thead { display: table-header-group; }
+img { max-width: 100%%; }
+a { color: inherit; text-decoration: none; }
+.pagebreak { break-after: page; }
+section.footnotes { font-size: .9em; }
+.fn-back { display: none; }
+"""
+
+
+def write_print_css(path, paper, margin):
+    """인쇄용 스타일시트. 이미 있으면 그대로 둔다. 새로 만들었으면 True."""
+    if path.exists():
+        return False
+    paper = _PAPERS.get(str(paper or "A4").lower(), paper or "A4")
+    path.write_text(PDF_CSS % {"paper": paper, "margin": margin or "22mm 20mm", "name": path.name},
+                    encoding="utf-8")
+    return True
+
+
+def _find_browser():
+    """PATH 와 흔한 설치 위치에서 Chromium 계열 브라우저를 찾는다."""
+    for nm in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+               "chrome", "msedge", "microsoft-edge"):
+        hit = shutil.which(nm)
+        if hit:
+            return hit
+    cands = []
+    if os.name == "nt":
+        for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if base:
+                cands += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                          os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    else:
+        cands += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                  "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+    for c in cands:
+        if os.path.isfile(c):
+            return c
+    return None
+
+
+def render_pdf(html_path, pdf_path, has_math):
+    """HTML 파일을 PDF 로. 쓴 방법 이름을 돌려주고, 못 하면 RuntimeError."""
+    uri = Path(html_path).resolve().as_uri()
+    err = []
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page()
+                pg.goto(uri, wait_until="load")
+                if has_math:
+                    try:
+                        pg.wait_for_function("window.MathJax && MathJax.startup && MathJax.startup.promise",
+                                             timeout=20000)
+                        pg.evaluate("MathJax.startup.promise")
+                    except Exception as e:                       # 수식 없이라도 PDF 는 낸다
+                        print("경고: MathJax 를 기다리지 못했습니다 (%s)." % str(e).splitlines()[0],
+                              file=sys.stderr)
+                pg.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
+            finally:
+                b.close()
+        return "playwright"
+    except ImportError:
+        pass
+    except Exception as e:
+        err.append("playwright: %s" % str(e).splitlines()[0])
+    exe = _find_browser()
+    if exe:
+        cmd = [exe, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+               "--run-all-compositor-stages-before-draw", "--virtual-time-budget=20000",
+               "--print-to-pdf=%s" % Path(pdf_path).resolve(), uri]
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            cmd.insert(1, "--no-sandbox")
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=180)
+        except (OSError, subprocess.SubprocessError) as e:
+            err.append("%s: %s" % (Path(exe).name, e))
+        else:
+            if Path(pdf_path).is_file() and Path(pdf_path).stat().st_size > 0:
+                return Path(exe).name
+            err.append("%s: 종료 코드 %s" % (Path(exe).name, r.returncode))
+    else:
+        err.append("Chrome/Edge/Chromium 을 찾지 못함")
+    raise RuntimeError("; ".join(err))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="ndhmd2html.py",
@@ -3180,6 +3353,17 @@ def main(argv=None):
                     help="수식이 있을 때 넣을 MathJax 주소")
     ap.add_argument("--no-mathjax", dest="mathjax", action="store_const", const=None,
                     help="MathJax 스크립트를 넣지 않는다")
+    ap.add_argument("--pdf", action="store_true",
+                    help="HTML 을 거쳐 바로 PDF 로 낸다(Chrome/Edge/Chromium 필요). 모르는 매크로는 글자 그대로, "
+                         "\\newpage \\vspace \\hspace 는 실제로 옮긴다")
+    ap.add_argument("--paper", default=None, metavar="SIZE",
+                    help="--pdf 용지 (A4 A5 B5 letter legal, 기본 A4). 주면 인쇄용 css 의 @page 보다 앞선다")
+    ap.add_argument("--margin", default=None, metavar="CSS",
+                    help="--pdf 여백 (기본 '22mm 20mm'). 주면 인쇄용 css 의 @page 보다 앞선다")
+    ap.add_argument("--keep-html", action="store_true", help="--pdf 가 거친 HTML(.pdf-tmp.html)을 지우지 않는다")
+    ap.add_argument("--unknown-macros", choices=("span", "literal", "drop"), default=None,
+                    help="모르는 LaTeX 매크로: span(기본, <span class=tex-이름>), literal(글자 그대로), drop. "
+                         "--pdf 에서는 기본 literal")
     ap.add_argument("--keep-raw", action="store_true", help="raw LaTeX 블록을 <pre class=\"rawtex\"> 로 남긴다")
     ap.add_argument("--external", action="store_true",
                     help="```external 블록의 외부 도구 실행을 허용한다 (mapping 에 등록한 도구만)")
@@ -3234,25 +3418,74 @@ def main(argv=None):
                     if k.rstrip("+") != nd.SETUP_KEY}
         cfg = load_cfg(meta, src, opts.config, inherit_dir)
         opts.fallback_title = src.stem
+        if opts.pdf:
+            out_path = Path(opts.output) if opts.output else src.with_suffix(".pdf")
+            pdf_path = out_path
+            out_path = pdf_path.with_name(pdf_path.stem + ".pdf-tmp.html")
+            if opts.unknown_macros is None:
+                opts.unknown_macros = "literal"
+            if meta.get("title"):
+                opts.title_block = True
+            opts.xhtml = False
+        elif opts.unknown_macros is None:
+            opts.unknown_macros = "span"
         opts.out_dir = out_path.parent
         body, ctx = convert(body_md, cfg, meta, src.parent, opts, source_path=src)
     except (nd.SourceError, nd.SetupError, nd.ConfigError, nd.IncludeError, nd.ExternalError) as e:
         print("오류: %s" % e, file=sys.stderr)
         return 1
     css_note = ""
+    if opts.pdf:
+        css_base = pdf_path.stem       # HTML 변환과 같은 <이름>_simple.css 를 같이 쓴다
+    else:
+        css_base = out_path.stem
+    print_note = ""
     if opts.simple_css:
-        css_path = out_path.with_name(out_path.stem + "_simple.css")
+        css_path = out_path.with_name(css_base + "_simple.css")
         try:
             state, added = write_simple_css(css_path, body)
             css_note = "새로 만듦" if state == "new" else "이미 있어 그대로 둠"
             if state == "kept" and added:
                 css_note += "; 새 class %d개를 끝에 덧붙임: %s" % (len(added), ", ".join(added))
             if not opts.body_only:
-                opts.css = [css_path.name] + list(opts.css or [])
+                extra = []
+                if opts.pdf:
+                    pcss = out_path.with_name(css_base + "_print.css")
+                    if write_print_css(pcss, opts.paper, opts.margin):
+                        print_note = "새로 만듦"
+                    else:
+                        print_note = "이미 있어 그대로 둠"
+                    extra = [pcss.name]
+                opts.css = [css_path.name] + extra + list(opts.css or [])
         except OSError as e:
             print("경고: 스타일시트를 쓰지 못했습니다 (%s)." % e, file=sys.stderr)
+    if opts.pdf and (opts.paper or opts.margin):
+        # 명령줄에서 준 값만 @page 로 덮어쓴다(안 주면 인쇄용 css 파일의 값이 그대로 쓰인다).
+        paper = _PAPERS.get(str(opts.paper or "A4").lower(), opts.paper or "A4")
+        opts.head_extra = "<style>@page { size: %s; margin: %s; }</style>" % (
+            paper, opts.margin or "22mm 20mm") if opts.paper and opts.margin else \
+            "<style>@page { %s }</style>" % (
+                ("size: %s;" % paper) if opts.paper else ("margin: %s;" % opts.margin))
     out_text = body if opts.body_only else build_document(body, ctx)
     out_path.write_text(out_text, encoding="utf-8")
+    if opts.pdf:
+        try:
+            how = render_pdf(out_path, pdf_path, ctx.math and bool(opts.mathjax))
+        except RuntimeError as e:
+            print("오류: PDF 를 만들지 못했습니다 (%s).\n  HTML 은 %s 에 남겼습니다." % (e, out_path),
+                  file=sys.stderr)
+            return 1
+        if not opts.keep_html:
+            try:
+                out_path.unlink()
+            except OSError:
+                pass
+        print("[ndhmd2html] PDF: %s (%s)" % (pdf_path, how), file=sys.stderr)
+        if css_note:
+            print("[ndhmd2html] 스타일시트: %s (%s)" % (css_path, css_note), file=sys.stderr)
+        if print_note:
+            print("[ndhmd2html] 인쇄용 스타일시트: %s (%s)" % (pcss, print_note), file=sys.stderr)
+        return 0
     print("[ndhmd2html] 변환 완료: %s" % out_path, file=sys.stderr)
     if css_note:
         print("[ndhmd2html] 스타일시트: %s (%s)" % (css_path, css_note), file=sys.stderr)

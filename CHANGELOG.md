@@ -1,5 +1,12 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd2html 0.10.0
+
+- `--pdf`: LaTeX 없이 HTML 을 거쳐 바로 PDF 를 만든다(Chrome/Edge/Chromium 을 PATH 와 흔한 설치 위치에서 찾고, 파이썬 `playwright` 가 있으면 먼저 쓴다). `--paper`, `--margin`, `--keep-html`. 제목이 있으면 표제를 넣고, 쪽번호는 아래 가운데에 넣는다. 스타일은 HTML 변환과 같은 `<이름>_simple.css`(사용자 정의 환경·span 의 모양)와 한 번 만들어 두고 덮어쓰지 않는 `<이름>_print.css`(글꼴·쪽 나눔·`@page`)를 읽고, 그 뒤에 `--css` 를 얹는다. 각주는 문서 끝에 모이고 목차에 쪽번호는 없다(브라우저 인쇄의 한계). 가이드 1.7 절.
+- `--unknown-macros span|literal|drop`: 모르는 LaTeX 매크로를 `<span class="tex-이름">`(기본)·글자 그대로·생략 중에서 고른다. `--pdf` 에서는 기본 literal.
+- `--pdf` 에서 `\newpage` `\clearpage` `\pagebreak` 는 쪽 나눔, `\vspace` `\hspace` `\smallskip` `\medskip` `\bigskip` 는 실제 간격이 된다.
+- 한 줄짜리 `\section{…}` 류(`chapter`~`subparagraph`, `*` 포함)를 모든 출력에서 mapping 의 `headings` 대로 헤딩으로 읽는다.
+
 ## ndhmd4tex 0.29.0
 
 - SVG(`.svg`, `.svgz`) 그림을 외부 도구로 PDF로 바꿔 넣는다. `svg_tools`(기본 inkscape, rsvg-convert, magick)의 순서대로 PATH와 흔한 설치 위치(맥 `/Applications/Inkscape.app/…`, Homebrew, snap, 윈도 `Program Files*`)에서 찾아 시도한다. 결과는 원본 옆의 `그림-svg.pdf`(magick 은 래스터라 300 dpi `그림-svg.png`)이고 `.tex`에는 그 이름이 들어간다. 원본은 보관하고, 변환본이 더 새로우면 다시 만들지 않는다. 모두 실패하면 시도한 도구를 알리고 이전처럼 그림을 넘긴다. `svg: off`(YAML `off`/`no` 포함)로 끈다. wmf·`.ai`·`.psd`는 다루지 않는다. 가이드 형식 변환 절.

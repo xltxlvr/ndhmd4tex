@@ -951,6 +951,37 @@ independent of this auto-switch.
 
 ---
 
+### 1.7. `ndhmd2html --pdf` — straight to PDF without LaTeX
+
+Light documents that do not need LaTeX's fine typesetting can go through HTML to PDF with
+ndhmd2html. You need Chrome, Edge or Chromium (found on PATH and in the usual Windows/macOS
+install locations; Python `playwright` is used first when installed).
+
+```bash
+python3 ndhmd2html.py doc.md --pdf             # doc.pdf
+python3 ndhmd2html.py doc.md --pdf --paper A5 --margin "18mm 16mm" --toc
+```
+
+- **Macros**: unknown LaTeX macros are printed **literally** (`\foo{arg}`) instead of becoming
+  HTML `<span class="tex-name">`. That behaviour alone is selectable with
+  `--unknown-macros literal|span|drop`. Common ones such as `\textbf`, `\emph`, `\texttt` and
+  `\section`-style lines are converted; `\newpage`/`\clearpage` become page breaks and
+  `\vspace`, `\hspace`, `\smallskip`, `\medskip`, `\bigskip` become real spacing
+  (`\vspace{1\baselineskip}` too).
+- **Math** is drawn by MathJax. Without internet, point `--mathjax file:///…/tex-mml-chtml.js`
+  at a local copy.
+- **Tables**: markdown and grid tables, plus raw `tabular`/`tblr` (since ndhmd2html 0.9.0).
+- **Limits**: the browser does the printing, so footnotes are collected at the end of the
+  document rather than at the foot of the page, and the table of contents has no page
+  numbers. Page numbers are at the bottom centre. Use `ndhmd4tex` when those matter.
+- **Styling**: it uses the same `doc_simple.css` as the HTML conversion. The look of custom
+  environments (`:::{inyongmun}` → `.inyongmun`) and span classes is edited there and applies
+  to both HTML and PDF (new classes are appended as empty rules). PDF-only defaults (fonts,
+  page-break rules, `@page`) live in `doc_print.css`, created once and never overwritten.
+  Load order is `_simple.css` → `_print.css` → `--css file`. `--paper`/`--margin`, when given,
+  take precedence over `@page`.
+- Only the intermediate HTML (`doc.pdf-tmp.html`) is deleted; `--keep-html` keeps it.
+
 ## 2. Front matter
 
 Put a YAML block wrapped in `---` at the very top of the file.

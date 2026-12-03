@@ -12,7 +12,7 @@ in the front matter let you change that freely.
 | File | Role |
 |---|---|
 | `ndhmd4tex.py` | The converter: Markdown (ndhmd dialect) → LaTeX, compiling, checking (`--lint`) |
-| `ndhmd2html.py` | Companion converter: the same manuscripts → HTML/XHTML (a first step toward EPUB). Needs `ndhmd4tex.py` beside it |
+| `ndhmd2html.py` | Companion converter: the same manuscripts → HTML/XHTML (a first step toward EPUB), or straight to PDF with `--pdf` (no LaTeX). Needs `ndhmd4tex.py` beside it |
 | `ndhmd-default.nmd` | Default header applied to manuscripts that have no front matter |
 | `ndhmdsync.py`, `ndhmdsync.ini.example` | Two-way navigation between the PDF and the source `.md` (via SyncTeX) |
 | `kskoreanbib.sty`, `korean.lbx` | Korean references with biblatex+biber (numeric / authoryear). Used by `bibliography:` with `lang: ko` or `en+ko`; copied next to the `.tex` automatically |
