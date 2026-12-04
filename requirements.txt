@@ -3,3 +3,5 @@ pyyaml
 Pillow
 # ndhmd2html
 playwright
+# ndhmd2typst
+typst
