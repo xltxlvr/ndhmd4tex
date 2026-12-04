@@ -1,0 +1,69 @@
+# ndhmd2typst 0.1.3 (시제품)
+
+ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
+
+## 실행
+
+    pip install pyyaml typst
+    python ndhmd2typst.py 원고.md           # 원고.typ
+    python ndhmd2typst.py 원고.md --pdf     # PDF 까지
+    python ndhmd2typst.py 원고.md --fetch-images --pdf   # URL 그림을 _images/ 에 받아서
+
+처음 컴파일할 때 Typst 가 mitex 0.2.7 패키지를 내려받으므로 인터넷 연결이 필요하다.
+`setup:` 파일을 못 찾으면 `NDHMARKDOWN_RESOURCE_DIRECTORY` 를 확인한다.
+
+## 만들어지는 파일
+
+| 파일 | 내용 | 덮어쓰기 |
+|---|---|---|
+| `원고.typ` | 본문 | 매번 |
+| `ndhmd.typ` | 기본 함수 정의 | 매번 |
+| `원고_style.typ` | 사용자 꾸밈 | 처음 한 번만 만듦 |
+
+## 꾸미기 (`원고_style.typ`)
+
+    #import "ndhmd.typ": *
+
+    #let dotemph(body) = underline(body)        // 같은 이름을 다시 정의
+    #let style(body) = {
+      show: ndhmd-doc.with(paper: "a5", size: 9.5pt, linestretch: 1.3)
+      show heading.where(level: 1): set text(1.3em)
+      body
+    }
+
+여러 원고가 함께 쓰려면 `--style mybook.typ` 또는 front matter 의
+
+    mappingrule+: |
+      typst:
+        style: mybook.typ
+        macros: {MiniPostIt: minipostit}      # \MiniPostIt -> #minipostit
+        environments: {postit: postit}        # :::{postit} -> #postit[...]
+
+## 되는 것
+
+제목·저자·날짜, 목차·그림 차례, 헤딩, 문단과 `||`, 인라인 서식·방점, 각주, 색인(`!` `@` 포함),
+상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용, 코드, 수식(mitex),
+정리류·abstract·boxedt 환경, `{{포함}}`.
+
+## 아직 안 되는 것
+
+- 문헌 인용과 목록, `thebibliography`
+- raw LaTeX (TikZ, tabular/tblr, `{{tex:..}}`), `external`, `showexam`, Beamer, RTL 설정
+- PDF↔원고 찾기(`--syncinfo`)
+- `align` 의 행별 번호와 둘째 이후 라벨
+- `preamble:` `class:` `classoption:` 의 LaTeX 설정 (용지는 `원고_style.typ` 에서)
+- mitex 가 모르는 수식 명령은 컴파일 전체를 멈춘다
+
+## 알아 둘 점
+
+- 한글은 음절 사이에서 줄을 바꾸고, 라틴 문자 구간은 영어 규칙으로 분철한다. 다른 구미어가
+  본문인 문서는 `원고_style.typ` 에서 조정이 필요하다.
+- 행간은 `linestretch: 1.3` (10pt 에서 기준선 간격 15.6pt).
+- 조사는 `\은` `\는` 처럼 적은 것만 골라 준다. LaTeX 의 `ksjosaref` 처럼 글자로 적은 조사를
+  바꾸지는 않는다.
+- 제목·인용·운문·수식 블록 뒤에 빈 줄을 두고 시작하는 문단은 들여 쓴다(`#parindent`).
+- 인용문은 좌우 2.5em 을 들인다. `원고_style.typ` 의 `ndhmd-doc` 에 `quote-margin:` 으로 바꾼다.
+- `wrap` 은 `wrap-it` 패키지를 쓴다. 그림 줄에 이어 쓴 **한 문단**만 둘러싸고, 그 문단은 들여 쓰지 않는다.
+  `wrapspec` 은 `l`/`r` 만 옮긴다.
+- URL 그림 캐시(`_images/`)는 ndhmd4tex 와 같다. 한 번 받아 둔 것은 옵션 없이도 쓴다.
+- `\<4...>` 를 『 』 로 옮긴 것은 임시 대응이다(`vqt` 함수에서 바꾼다).

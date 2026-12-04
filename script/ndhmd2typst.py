@@ -1,0 +1,1022 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""ndhmd2typst.py — ndhmd 방언 Markdown 을 Typst 로 바꾼다 (시제품 0.1.1).
+
+ndhmd2html.py 와 같은 구조다. 원고 해석(front matter, setup, {{포함}}, 블록
+분할, 정규식)은 ndhmd4tex 의 함수를 불러 쓰고 "무엇을 내보내는가"만 새로 썼다.
+
+- 새 front matter 키는 없다. 꾸밈은 <원고>_style.typ 에서 한다(없으면 만든다).
+- mapping/mappingrule 의 `typst:` 항목: style, macros, environments
+- 수식은 LaTeX 원문을 mitex 패키지에 넘긴다.
+"""
+import argparse
+import datetime
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+__version__ = "0.1.3"
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+try:
+    import ndhmd4tex as nd
+except ImportError as e:  # pragma: no cover
+    sys.exit("오류: ndhmd4tex.py 를 ndhmd2typst.py 옆에 두거나 PYTHONPATH 에 넣으십시오. (%s)" % e)
+
+END = "\uE060"       # 함수 호출이 끝난 자리
+BR = "\uE061"        # 줄 끝 공백 두 칸
+_IDENT = r"[^\W\d][\w-]*"
+
+
+# ── 문자열 도우미 ─────────────────────────────────────────────
+def esc(s):
+    """평문을 Typst 마크업에서 글자 그대로 나오게 한다."""
+    # Protector 의 자리표시자(U+E000 id-번호 U+E001) 안의 - 는 건드리지 않는다
+    parts = re.split("(\uE000[0-9]+-[0-9]+\uE001)", s)
+    return "".join(x if i % 2 else re.sub(r"([\\#$*_`<>@\[\]~=\-+/\"'])", r"\\\1", x)
+                   for i, x in enumerate(parts))
+
+
+def qs(s):
+    """Typst 문자열 리터럴."""
+    return '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
+def label_name(raw):
+    return re.sub(r"[^\w:.-]", "-", raw.strip())
+
+
+def lab(raw):
+    return "label(%s)" % qs(label_name(raw))
+
+
+def finish(s):
+    """호출 끝 표지를 정리한다: 뒤에 ( [ . ; 가 오면 ; 로 끊는다."""
+    def sub(m):
+        nxt = m.group(1)
+        if nxt and nxt in "([.;":
+            return ";" + nxt
+        return nxt
+    return re.sub(END + r"+([^" + END + r"]?)", sub, s)
+
+
+def call(name, *args, body=None):
+    a = "(%s)" % ", ".join(args) if args else ""
+    b = "[%s]" % finish(body) if body is not None else ("" if args else "()")
+    return "#%s%s%s%s" % (name, a, b, END)
+
+
+def braces(s, i, o="{", c="}"):
+    """s[i] 가 o 일 때 짝이 맞는 c 까지. (내용, 다음 위치)"""
+    depth = 0
+    for j in range(i, len(s)):
+        if s[j] == o and s[j - 1:j] != "\\":
+            depth += 1
+        elif s[j] == c and s[j - 1:j] != "\\":
+            depth -= 1
+            if depth == 0:
+                return s[i + 1:j], j + 1
+    return None, i
+
+
+# ── 수식 ──────────────────────────────────────────────────────
+_ARG = r"((?:[^{}]|\{[^{}]*\})*)"     # 중괄호 한 겹까지 품는 인자
+
+
+def fix_math(src, ctx):
+    """mitex 가 LaTeX 과 다르게 찍는 것을 미리 손본다."""
+    s = src
+    # physics 패키지의 \pdv, \dv 는 mitex 가 모른다
+    s = re.sub(r"\\pdv\s*\{%s\}\s*\{%s\}" % (_ARG, _ARG), r"\\frac{\\partial \1}{\\partial \2}", s)
+    s = re.sub(r"\\dv\s*\{%s\}\s*\{%s\}" % (_ARG, _ARG), r"\\frac{d \1}{d \2}", s)
+    s = re.sub(r"\\\|((?:(?!\\\|).)+?)\\\|", r"\\left\\| \1 \\right\\|", s)
+    s = re.sub(r"(?<![\\|])\|(?![\s|])([^|\n]*?[^\s\\|])\|(?!\|)",
+               lambda m: m.group(0) if re.search(r"\\(left|right)", m.group(1)) else
+               r"\left| %s \right|" % m.group(1), s) if r"\left|" not in s else s
+    s = re.sub(r"\\text\{([^{}]*)\}", lambda m: r"\text{%s}" % m.group(1).replace("'", "\u2019"), s)
+    s = re.sub(r"\\begin\{cases\}(.*?)\\end\{cases\}",
+               lambda m: r"\begin{cases}%s\end{cases}" % re.sub(r"(?<!\\)&", r"& \\quad ", m.group(1)),
+               s, flags=re.S)
+    return s
+
+
+def math_block(raw, ctx):
+    raw = raw.strip()
+    numbered = False
+    if raw.startswith("$$"):
+        body = raw[2:-2]
+    elif raw.startswith("\\["):
+        body = raw[2:-2]
+    else:
+        m = re.match(r"\\begin\{([a-z]+)(\*?)\}(.*)\\end\{\1\2\}\s*$", raw, re.S)
+        env, star, body = m.group(1), m.group(2), m.group(3)
+        numbered = not star
+        if env in ("align", "eqnarray", "alignat", "flalign"):
+            body = r"\begin{aligned}%s\end{aligned}" % body
+            if numbered and r"\\" in body:
+                ctx.warn("align 의 행별 번호는 옮기지 못해 전체에 번호 하나만 붙입니다.")
+        elif env in ("gather", "multline"):
+            body = r"\begin{gathered}%s\end{gathered}" % body
+    labels = re.findall(r"\\label\{([^{}]*)\}", body)
+    body = re.sub(r"\\(?:label\{[^{}]*\}|nonumber|notag)", "", body)
+    body = " ".join(fix_math(body, ctx).split())
+    out = call("eq" if (numbered or labels) else "dm", qs(body)).rstrip(END)
+    if labels:
+        ctx.labels.add(label_name(labels[0]))
+        out += " <%s>" % label_name(labels[0])
+        if len(labels) > 1:
+            ctx.warn("수식 하나의 라벨은 첫 번째(%s)만 옮깁니다." % labels[0])
+    return out
+
+
+# ── 문맥 ──────────────────────────────────────────────────────
+class Ctx:
+    def __init__(self, cfg, meta, base_dir):
+        self.cfg, self.meta, self.base_dir = cfg, meta, Path(base_dir)
+        t = cfg.get("typst") if isinstance(cfg.get("typst"), dict) else {}
+        self.user_macros = t.get("macros") or {}
+        self.user_envs = t.get("environments") or {}
+        self.pr = nd.Protector()
+        self.stubs = {}          # 이름 -> 정의 줄
+        self.labels = set()
+        self.assets = set()
+        self.wraps = []          # wrap 그림: (정렬, #figure/#image 코드)
+        self.fetch = False       # --fetch-images
+        self.warned = set()
+        self.macro_re = nd.build_macro_re(cfg)
+        self.refcite_re = nd.build_refcite_re(cfg)
+        self.refcite_raw_re = nd.build_refcite_re(cfg, with_rawopt=True)
+
+    def warn(self, msg):
+        if msg not in self.warned:
+            self.warned.add(msg)
+            print("경고: " + msg, file=sys.stderr)
+
+    def stub(self, name, line):
+        self.stubs.setdefault(name, line)
+
+
+# ── 매크로 ────────────────────────────────────────────────────
+_WRAP = {"textbf": "strong", "emph": "emph", "textit": "emph", "textsl": "emph",
+         "textsf": "sans", "textsc": "smallcaps", "underline": "underline", "uline": "underline",
+         "sout": "strike", "textsuperscript": "super", "textsubscript": "sub",
+         "dotemph": "dotemph", "footnote": "footnote", "thanks": "footnote"}
+_TEXT = {"LaTeX": "LaTeX", "TeX": "TeX", "XeLaTeX": "XeLaTeX", "LuaLaTeX": "LuaLaTeX",
+         "ldots": "…", "dots": "…", "obldots": "……", "textemdash": "—", "textendash": "–",
+         "expldash": "—", "textwon": "₩", "texteuro": "€", "textyen": "¥", "textdegree": "°",
+         "textcelsius": "℃", "textbackslash": "\\", "S": "§", "copyright": "©"}
+_CODE = {"newpage": "#pagebreak(weak: true)", "clearpage": "#pagebreak(weak: true)",
+         "cleardoublepage": "#pagebreak(weak: true)", "pagebreak": "#pagebreak(weak: true)",
+         "bigskip": "#v(12pt)", "medskip": "#v(6pt)", "smallskip": "#v(3pt)",
+         "quad": "#h(1em)", "qquad": "#h(2em)", "noindent": "", "par": "#parbreak()",
+         "newline": "#linebreak()", "linebreak": "#linebreak()", "printindex": "#printindex()",
+         "tableofcontents": "#outline(title: [차례])",
+         "listoffigures": "#outline(title: [그림 차례], target: figure.where(kind: image))",
+         "listoftables": "#outline(title: [표 차례], target: figure.where(kind: table))",
+         "asterism": "#asterism"}
+_DROP = {"pagestyle", "thispagestyle", "markboth", "markright", "frontmatter", "mainmatter",
+         "backmatter", "centering", "raggedright", "relax", "protect", "indent", "vfill",
+         "setcounter", "addtocounter", "setlength", "addcontentsline", "phantomsection",
+         "smaller", "larger", "small", "large", "normalsize", "bfseries", "itshape"}
+_JOSA = {"은": ("은", "는"), "는": ("은", "는"), "이": ("이", "가"), "가": ("이", "가"),
+         "을": ("을", "를"), "를": ("을", "를"), "과": ("과", "와"), "와": ("과", "와"),
+         "으로": ("으로", "로"), "로": ("으로", "로")}
+
+
+def split_macro(tok):
+    m = re.match(r"\\([A-Za-z\uAC00-\uD7A3]+)(\*?)", tok)
+    if not m:
+        return None, [], []
+    i, opts, args = m.end(), [], []
+    while i < len(tok):
+        if tok[i] not in "[{":
+            break
+        inner, j = braces(tok, i, tok[i], "]" if tok[i] == "[" else "}")
+        if inner is None:
+            break
+        (opts if tok[i] == "[" else args).append(inner)
+        i = j
+    return m.group(1), opts, args
+
+
+def josa(name, before, ctx):
+    """조사 매크로 \\는 등: 바로 앞 글자의 받침을 보고 고른다. 참조 뒤면 Typst 에서 고른다."""
+    closed, open_ = _JOSA[name]
+    m = re.search(r"\[(#|E:|F:|T:)([^\[\]]+)\]\s*$", before)
+    if m:
+        return call("josaref", lab(m.group(2)), qs(closed), qs(open_))
+    tail = re.sub(r"[\]\)\}\*_\^\"'`$|\s]+$", "", before)
+    ch = tail[-1:] or " "
+    if "가" <= ch <= "힣":
+        jong = (ord(ch) - 0xAC00) % 28
+    else:
+        jong = 8 if ch in "178lr" else (1 if ch in "036mn" else 0)
+    has = jong != 0 and not (closed == "으로" and jong == 8)
+    return (closed if has else open_) + END
+
+
+def macro(tok, ctx, before):
+    if tok in ("\\\\",):
+        return "#linebreak()" + END
+    if tok in ("\\,", "\\;"):
+        return "#h(0.17em)" + END
+    if len(tok) == 2 and tok[1] in "%&#_{}":
+        return esc(tok[1])
+    if tok.startswith("\\") and tok[1:] in _JOSA:
+        return josa(tok[1:], before, ctx)
+    name, opts, args = split_macro(tok)
+    if name is None:
+        ctx.warn("옮기지 못한 매크로: %s" % tok)
+        return ""
+    if name in ctx.user_macros:
+        return call(str(ctx.user_macros[name]), *[qs(o) for o in opts],
+                    *["[%s]" % finish(inline(a, ctx)) for a in args])
+    if name in _WRAP and args:
+        return call(_WRAP[name], body=inline(args[-1], ctx))
+    if name == "texttt" and args:
+        return call("raw", qs(args[0]))
+    if name in _TEXT:
+        return esc(_TEXT[name]) + END
+    if name == "today":
+        d = datetime.date.today()
+        return "%d년 %d월 %d일" % (d.year, d.month, d.day)
+    if name == "fancybreak":
+        return "#asterism" + END
+    if name in _CODE:
+        return _CODE[name] + END
+    if name in _DROP:
+        return ""
+    if name == "label" and args:
+        return "#metadata(none) <%s>" % label_name(args[0])
+    if name in ("ref", "pageref", "eqref", "nameref", "titleref") and args:
+        fn = {"ref": "nref", "pageref": "pref", "eqref": "eqref"}.get(name, "tref")
+        return call(fn, lab(args[0]))
+    if name == "url" and args:
+        return call("link", qs(args[0]))
+    if name == "href" and len(args) >= 2:
+        return call("link", qs(args[0]), body=inline(args[1], ctx))
+    # 모르는 매크로: 마지막 인자만 통과시키는 임시 정의를 만든다
+    fn = "tex-" + name
+    ctx.stub(fn, '#let %s(..a) = a.pos().at(-1, default: [])' % fn)
+    ctx.warn("모르는 매크로 \\%s → %s (<원고>_style.typ 에서 정의할 수 있습니다)" % (name, fn))
+    return call(fn, *[qs(o) for o in opts], *["[%s]" % finish(inline(a, ctx)) for a in args])
+
+
+# ── 인라인 ────────────────────────────────────────────────────
+def code_spans(text, ctx, P):
+    def sub(m):
+        body, raw = m.group(2), m.group(3)
+        if raw is not None:
+            if raw == "typst":
+                return P(body)
+            return P("") if raw not in ("latex", "tex", "raw") else P(macro_or_skip(body, ctx))
+        if len(body) >= 2 and body[0] == body[-1] == " " and body.strip():
+            body = body[1:-1]
+        return P(call("raw", qs(body)))
+    return re.sub(r"(?<!\\)(`+)(?!`)(.+?)(?<!`)\1(?!`)(?:\{=([A-Za-z0-9_+-]+)\})?", sub, text)
+
+
+def macro_or_skip(body, ctx):
+    ctx.warn("raw LaTeX 인라인은 생략합니다: %s" % body[:40])
+    return ""
+
+
+def note(body, tag, ctx):
+    tag = (tag or "").strip()
+    if isinstance(body, nd.BlockNote):
+        inner = blocks(str(body).split("\n"), ctx)
+    else:
+        inner = inline(body, ctx)
+    fn = {"": "footnote", "default": "footnote", "side": "note-side", "sidepar": "note-side",
+          "sidebar": "note-side", "page": "note-page"}.get(tag, "footnote")
+    return call(fn, body=ctx.pr.restore(inner))
+
+
+def _bare(v):
+    v = (v or "").strip().strip("\"'")
+    while v.startswith("{") and v.endswith("}"):
+        v = v[1:-1].strip()
+    return v
+
+
+def _length(v):
+    v = _bare(v)
+    m = re.fullmatch(r"([0-9.]*)\s*\\(?:line|text|column)width", v)
+    if m:
+        return "%g%%" % (float(m.group(1) or 1) * 100)
+    return v if re.fullmatch(r"[0-9.]+(cm|mm|in|pt|em)", v) else None
+
+
+def _image_file(path, ctx):
+    """그림 파일의 (원고 폴더 기준) 경로. 없으면 None.
+
+    URL 은 ndhmd4tex 와 같은 _images/ 캐시를 쓰고, --fetch-images 일 때만 받는다.
+    """
+    if nd.is_image_url(path):
+        try:
+            local = (nd.fetch_image if ctx.fetch else nd.cached_image)(path, ctx.base_dir)
+        except nd.ImageError as e:
+            ctx.warn(str(e))
+            return None
+        if local is None:
+            ctx.warn("URL 그림이 _images/ 에 없어 빈 상자로 둡니다(--fetch-images): %s" % path)
+            return None
+        return Path(local).relative_to(ctx.base_dir).as_posix()
+    found = next((path + x for x in ("", ".png", ".jpg", ".jpeg", ".svg", ".pdf")
+                  if (ctx.base_dir / (path + x)).is_file()), None)
+    if found is None:
+        ctx.warn("그림 파일이 없어 빈 상자로 둡니다: %s" % path)
+    return found
+
+
+def figure(caption, path, attrs, ctx):
+    found = _image_file(path, ctx)
+    width, height = _length(attrs.get("width")), _length(attrs.get("height"))
+    args = (["width: " + width] if width else []) + (["height: " + height] if height else [])
+    if found is not None:
+        ctx.assets.add(found)
+        img = "image(%s)" % ", ".join([qs(found)] + args)
+    else:
+        label = "URL 그림 없음" if nd.is_image_url(path) else path
+        box = args if len(args) == 2 else args + (["width: %s * 1.2" % height] if height and not width
+                                                  else ["height: 4cm"] if not height else [])
+        img = "rect(%s, align(center + horizon, text(size: 0.8em, %s)))" % (", ".join(box), qs(label))
+    if "inline" in attrs:
+        return "#box(%s)%s" % (img, END)
+
+    # 대체텍스트: 있으면 figure+캡션, "" 이면 캡션 없는 figure, 비면 그림만.
+    # 비어 있어도 caption= 을 주면 번호가 붙는 캡션을 단다.
+    alt = caption.strip()
+    text = _bare(attrs.get("caption")) if not alt else ("" if alt == '""' else alt)
+    cap = finish(ctx.pr.restore(inline(text, ctx))) if text else ""
+    if alt or cap:
+        out = "#figure(%s%s)" % (img, ", caption: [%s]" % cap if cap else "")
+    else:
+        out = "#" + img
+    label = _bare(attrs.get("label"))
+    if label:
+        name = label_name(label)
+        ctx.labels.add(name)
+        out += " <%s>" % name
+    else:
+        out += END
+    if "wrap" in attrs:
+        spec = _bare(attrs.get("wrapspec")) or "r"      # wrapstuff 의 기본은 오른쪽
+        side = spec.split(",")[0].strip()
+        if side not in ("l", "r") or "," in spec:
+            ctx.warn("wrapspec 은 l/r 만 옮깁니다: %s" % spec)
+        ctx.wraps.append(("left" if side == "l" else "right", finish(ctx.pr.restore(out))))
+        return "%d" % (len(ctx.wraps) - 1)
+    return out
+
+
+def link(shown, url, ctx):
+    """[글](url), [글][라벨] 공통. #라벨 은 문서 안 링크, 글이 비면 주소를 보인다."""
+    if url.startswith("#"):
+        target, body = lab(url[1:]), shown or url[1:]
+    else:
+        target, body = qs(url), shown
+    if not body.strip():
+        return call("link", target)
+    return call("link", target, body=inline(body, ctx))
+
+
+def refcite(prefix, key, ctx):
+    tmpl = str(ctx.cfg["refcite"].get(prefix, ""))
+    if prefix.startswith("@"):
+        ctx.warn("문헌 인용은 시제품에서 다루지 않습니다: %s" % key)
+        return esc("[%s]" % key)
+    if "pageref" in tmpl:
+        return call("pref", lab(key))
+    if "eqref" in tmpl:
+        return call("eqref", lab(key))
+    if "titleref" in tmpl or "nameref" in tmpl:
+        return call("tref", lab(key))
+    pre = "그림 " if "figurename" in tmpl else "표 " if "tablename" in tmpl else ""
+    return pre + call("nref", lab(key))
+
+
+def index_entry(shown, term, ctx):
+    path, keys = [], []
+    for part in term.split("|")[0].split("!"):
+        k, _, v = part.partition("@")
+        keys.append(k.strip())
+        path.append((v or k).strip())
+    arr = lambda xs: "(%s,)" % ", ".join(qs(x) for x in xs)
+    mark = "#idx(%s, key: %s)%s" % (arr(path), arr(keys), END)
+    return (finish(ctx.pr.restore(inline(shown, ctx))) if shown else "") + mark
+
+
+def inline(text, ctx):
+    local = nd.Protector()
+    P = local.protect
+    text = text.replace(BR, P("#linebreak()" + END))
+
+    # 수식 -> 코드 -> 그림 속성 -> 매크로 순서
+    def math(m):
+        s = m.group(0)
+        if s == "\\$":
+            return P(esc("$"))
+        inner = s[1:-1] if s.startswith("$") else s[2:-2]
+        return P(call("m", qs(" ".join(fix_math(inner, ctx).split()))))
+    text = code_spans(text, ctx, P)
+    text = nd.INLINE_MATH_RE.sub(math, text)
+
+    raw_attrs = {}
+
+    def stash(m):
+        if not m.group(3):
+            return m.group(0)
+        key = "\uE050%d\uE051" % len(raw_attrs)
+        raw_attrs[key] = m.group(3)
+        a, b = m.start(3) - m.start(0), m.end(3) - m.start(0)
+        return m.group(0)[:a] + key + m.group(0)[b:]
+    text = nd.FIGURE_RE.sub(stash, text)
+    text = nd.FIGURE_REF_RE.sub(stash, text)
+
+    # ksvqt 의 \<n ... >
+    text = re.sub(r"\\<(\d?)([^<>]*)>",
+                  lambda m: P(call("vqt", qs(m.group(1)), body=inline(m.group(2).strip(), ctx))), text)
+    snapshot = text
+    text = ctx.macro_re.sub(lambda m: P(macro(m.group(0), ctx, snapshot[:m.start()])), text)
+    text = nd.INLINE_LABEL_RE.sub(lambda m: P("#metadata(none) <%s>" % label_name(m.group(1))), text)
+
+    text = nd.FIGURE_RE.sub(lambda m: P(figure(
+        m.group(1), m.group(2), nd.parse_figure_attrs(raw_attrs.get(m.group(3), m.group(3))), ctx)), text)
+
+    def figure_ref(m):
+        defn = ctx.cfg.get("_refdefs", {}).get(m.group(2))
+        if defn is None:
+            ctx.warn("정의되지 않은 참조 [%s] 를 그림에 썼습니다." % m.group(2))
+            return P(esc(m.group(0)))
+        path, _, rest = defn.partition(" ")
+        attrs = nd.parse_figure_attrs(rest.strip())
+        # 정의 줄의 속성은 기본값, 사용처의 {..} 가 이긴다
+        use = raw_attrs.get(m.group(3), m.group(3)) or ""
+        for k, v in nd.parse_figure_attrs(use).items():
+            if v == "":
+                attrs.pop(k, None)
+            else:
+                attrs[k] = v
+        return P(figure(m.group(1), path, attrs, ctx))
+    text = nd.FIGURE_REF_RE.sub(figure_ref, text)
+
+    def link_ref(m):
+        defn = ctx.cfg.get("_refdefs", {}).get(m.group(2))
+        if defn is None:
+            ctx.warn("정의되지 않은 참조 [%s] 를 링크에 썼습니다." % m.group(2))
+            return P(esc(m.group(0)))
+        return P(link(m.group(1), defn.split()[0], ctx))
+    text = nd.LINK_REF_RE.sub(link_ref, text)
+    text = nd.LINK_RE.sub(lambda m: P(link(m.group(1), m.group(2), ctx)), text)
+    text = ctx.refcite_raw_re.sub(lambda m: P(refcite(m.group(1), m.group(2), ctx)), text)
+    text = nd.INLINE_FOOTNOTE_TAG_RE.sub(lambda m: P(note(m.group(1), m.group(2), ctx)), text)
+
+    def footref(m):
+        body = ctx.cfg.get("_footnotes", {}).get(m.group(1))
+        return P(note(body if body is not None else m.group(1), m.group(2), ctx))
+    text = nd.FOOTNOTE_REF_TAG_RE.sub(footref, text)
+    text = ctx.refcite_re.sub(lambda m: P(refcite(m.group(1), m.group(2), ctx)), text)
+
+    def index(m):
+        shown = m.group(1) or ""
+        term = m.group(2) or shown
+        return P(index_entry(shown, term, ctx))
+
+    # 강조 표지를 색인보다 먼저: **[[용어]]** 처럼 겹친 것은 안쪽을 다시 처리한다
+    for rule in list(ctx.cfg.get("extra_inline") or []) + list(ctx.cfg["inline"]):
+        name = str(rule.get("name", "inline"))
+
+        def apply(m, name=name, rule=rule):
+            groups = [g or "" for g in m.groups()] or [m.group(0)]
+            bodies = [finish(local.restore(inline_keep(g, ctx))) for g in groups]
+            if name == "bold_italic":
+                return P(call("strong", body="#emph[%s]%s" % (bodies[0], END)))
+            fn = {"bold": "strong", "italic": "emph", "strike": "strike", "sans": "sans",
+                  "emphdot": "dotemph"}.get(name)
+            if name == "sans_bold":
+                return P(call("sans", body="#strong[%s]%s" % (bodies[0], END)))
+            if fn is None:
+                t = re.match(r"\\([A-Za-z]+)", str(rule.get("template", "")))
+                fn = t.group(1) if t else "span-" + name
+                ctx.stub(fn, "#let %s(..a) = a.pos().at(-1, default: [])" % fn)
+            return P(call(fn, *["[%s]" % b for b in bodies[:-1]], body=bodies[-1]))
+
+        def inline_keep(g, ctx, local=local):
+            # 이미 자리표시자가 섞인 조각: 남은 색인·따옴표만 처리한다
+            return plain_text(nd.INDEX_RE.sub(index, g), ctx, local)
+        try:
+            text = re.sub(rule["pattern"], apply, text)
+        except re.error:
+            ctx.warn("인라인 규칙 '%s' 의 pattern 을 읽지 못했습니다." % name)
+    text = nd.INDEX_RE.sub(index, text)
+    return local.restore(plain_text(text, ctx, local))
+
+
+def plain_text(text, ctx, local):
+    """남은 평문: 대시·따옴표·줄임표·물결표를 바꾸고 이스케이프한다."""
+    P = local.protect
+    text = re.sub(r"(?<!-)---(?!-)", lambda m: P("—"), text)
+    text = re.sub(r"(?<!-)--(?!-)", lambda m: P("–"), text)
+    text = nd.ESCAPED_QUOTE_RE.sub(lambda m: P(esc(m.group(1))), text)
+    text = nd.convert_smart_quotes(text, ("\u201c", "\u201d", "\u2018", "\u2019"), lambda s: P(esc(s)),
+                                   cjk_only=nd.quotes_cjk_only(ctx.cfg),
+                                   fallback=("\u201c", "\u201d", "\u2018", "\u2019"))
+    text = text.replace("...", P("…"))
+    text = re.sub(r"\\~", lambda m: P("～"), text)
+    text = text.replace("~", P("~"))          # Typst 에서도 줄바꿈 없는 공백
+    return esc(text)
+
+
+# ── 블록 ──────────────────────────────────────────────────────
+def join_lines(first, rest):
+    segs = [first] + list(rest)
+    out = ""
+    for i, seg in enumerate(segs):
+        s = seg.strip()
+        out += s
+        if i < len(segs) - 1:
+            out += "\n" if nd._BLOCK_PLACEHOLDER_ONLY_RE.match(s) else (BR if seg.endswith("  ") else " ")
+    return out
+
+
+_WRAP_MARK = re.compile("\uE070(\\d+)\uE071")
+
+
+def para(text, ctx):
+    out = finish(ctx.pr.restore(inline(text, ctx)))
+    m = _WRAP_MARK.search(out)
+    if not m:
+        return out
+    side, fig = ctx.wraps[int(m.group(1))]
+    before, after = out[:m.start()].strip(), _WRAP_MARK.sub(
+        lambda x: ctx.wraps[int(x.group(1))][1], out[m.end():]).strip()
+    if not after:
+        ctx.warn("wrap 그림 뒤에 같은 문단의 글이 없어 둘러싸지 않습니다.")
+        return (before + "\n\n" + fig).strip()
+    if before:
+        ctx.warn("wrap 그림이 문단 중간에 있어 그 자리에서 문단이 나뉩니다.")
+    ctx.stub("wrap-content", '#import "@preview/wrap-it:0.1.1": wrap-content')
+    wrapped = "#wrap-content(\n  [%s],\n  align: top + %s,\n  column-gutter: 1em,\n)[\n%s\n]" % (
+        fig, side, after)
+    return (before + "\n\n" + wrapped).strip()
+
+
+def kind_of(b, ctx):
+    first = b[0]
+    if nd.ENV_OPEN_RE.match(first):
+        return "env"
+    if len(b) == 1:
+        if nd.HEADING_RE.match(first):
+            return "heading"
+        if nd.HR_STAR_RE.match(first):
+            return "asterism"
+        if nd.HR_DASH_RE.match(first):
+            return "hr"
+        if nd._PH_RE.fullmatch(first.strip()):
+            return "placeholder"
+    if nd.LIST_ESCAPE_UL_RE.match(first) or nd.LIST_ESCAPE_OL_RE.match(first):
+        return "para"
+    if nd.UL_RE.match(first) or nd.OL_RE.match(first) or nd.desc_match(first, ctx.cfg):
+        return "list"
+    if nd.QUOTE_RE.match(first):
+        return "quote"
+    if nd._is_grid_table(b):
+        try:
+            nd.parse_grid_table(b)
+            return "grid"
+        except nd.GridTableError as e:
+            ctx.warn("grid 표를 해석하지 못했습니다: %s" % e)
+            return "para"
+    if len(b) >= 2 and "|" in first and nd.TABLE_SEP_RE.match(b[1]):
+        return "table"
+    return "para"
+
+
+# 이것으로 끝나는 문단 뒤의 문단은 Typst 가 "이어지는 문단"으로 보지 않는다
+_BLOCKISH = ("#figure(", "#wrap-content(", "#image(", "#rect(", "#pagebreak(", "#v(")
+
+
+def blocks(lines, ctx):
+    bl = []
+    for b, mark in nd.split_blocks(lines):
+        b = nd.apply_scope_markers(b, ctx.cfg)
+        if b:
+            bl.append((b, mark))
+    out, i = [], 0
+    need_indent = False
+    while i < len(bl):
+        b, mark = bl[i]
+        k = kind_of(b, ctx)
+        if k == "para":
+            piece = para(join_lines(b[0], b[1:]), ctx)
+            while mark in nd._JOINS and i + 1 < len(bl) and kind_of(bl[i + 1][0], ctx) == "para":
+                nxt = bl[i + 1][0]
+                glue = " #linebreak()\n" if mark == nd.JOIN_BR else ""
+                piece += glue + para(join_lines(nxt[0], nxt[1:]), ctx)
+                i += 1
+                mark = bl[i][1]
+        elif k == "heading":
+            piece = heading(b[0], ctx)
+        elif k == "env":
+            piece = environment(b, ctx)
+        elif k == "list":
+            piece = lst(b, ctx)
+        elif k == "quote":
+            inner = [nd.QUOTE_RE.match(x).group(1) if nd.QUOTE_RE.match(x) else x for x in b]
+            piece = "#env-quote[\n%s\n]" % blocks(inner, ctx)
+        elif k == "table":
+            piece = pipe_table(b, ctx)
+        elif k == "grid":
+            piece = grid_table(b, ctx)
+        elif k == "asterism":
+            piece = "#asterism"
+        elif k == "hr":
+            piece = "#hrule"
+        else:
+            piece = ctx.pr.restore(b[0].strip())
+        if piece.strip():
+            blockish = any(x.startswith(_BLOCKISH) for x in piece.strip().split("\n"))
+            if k == "para" and need_indent and not piece.lstrip().startswith(_BLOCKISH):
+                piece = "#parindent; " + piece
+            # 앞이 블록이고 빈 줄(또는 제목)로 떨어져 있으면 다음 문단을 들여 쓴다
+            need_indent = (k != "para" or blockish) and (mark is True or k == "heading")
+            out.append(piece)
+            # 빈 줄 없이 이어진 블록은 새 문단이 아니다
+            out.append("\n\n" if mark is True or k == "heading" else "\n")
+        i += 1
+    return "".join(out).rstrip()
+
+
+def heading(line, ctx):
+    m = nd.HEADING_RE.match(line)
+    level = len(m.group(1))
+    attrs = nd.parse_heading_attrs(m.group(3))
+    title = para(m.group(2).strip(), ctx)
+    if attrs.get("unnumbered"):
+        out = "#heading(level: %d, numbering: none)[%s]" % (level, title)
+    else:
+        out = "%s %s" % ("=" * level, title)
+    if attrs.get("label"):
+        name = label_name(attrs["label"])
+        ctx.labels.add(name)
+        out += " <%s>" % name
+    return out
+
+
+def lst(lines, ctx):
+    items = []
+    for line in lines:
+        ul, ol = nd.UL_RE.match(line), nd.OL_RE.match(line)
+        desc = None if (ul or ol) else nd.desc_match(line, ctx.cfg)
+        if ul or ol:
+            _o, content, _s = nd._extract_brace_option(ul.group(2) if ul else ol.group(3))
+            items.append([len((ul or ol).group(1)), content, [], None, "- " if ul else "+ "])
+        elif desc:
+            indent, term, content = desc
+            _o, content, _s = nd._extract_brace_option(content)
+            items.append([indent, content, [], term.strip(), "/ "])
+        elif items:
+            items[-1][2].append(line)
+    if not items:
+        return ""
+    levels = []
+    out = []
+    for indent, content, cont, term, marker in items:
+        while levels and indent < levels[-1]:
+            levels.pop()
+        if not levels or indent > levels[-1]:
+            levels.append(indent)
+        pad = "  " * (len(levels) - 1)
+        body = para(join_lines(content, cont), ctx).replace("\n", "\n" + pad + "  ")
+        if term is not None:
+            body = "%s: %s" % (para(term, ctx), body)
+        out.append(pad + marker + body)
+    return "\n".join(out)
+
+
+def table_wrap(cells_src, ncols, aligns, attrs, ctx):
+    names = {"l": "left", "c": "center", "r": "right"}
+    al = ", ".join(names.get(a, "left") for a in aligns)
+    tbl = "table(\n  columns: %d,\n  align: (%s,),\n%s\n)" % (ncols, al, cells_src)
+    cap = attrs.get("caption")
+    label = attrs.get("label")
+    if not cap and not label:
+        return "#align(center, %s)" % tbl
+    out = "#figure(%s%s)" % (tbl, ", caption: [%s]" % para(cap.strip("\"'"), ctx) if cap else "")
+    if label:
+        name = label_name(label.strip("\"'"))
+        ctx.labels.add(name)
+        out += " <%s>" % name
+    return out
+
+
+def pipe_table(lines, ctx):
+    rows = [x.strip() for x in lines if x.strip()]
+    attrs = {}
+    if len(rows) >= 3:
+        m = nd._TABLE_ATTR_LINE_RE.match(rows[-1])
+        if m:
+            attrs, rows = nd.parse_figure_attrs(m.group(1)), rows[:-1]
+    header = nd._split_table_row(rows[0])
+    n = len(header)
+    aligns = ["c" if c.startswith(":") and c.endswith(":") else "r" if c.endswith(":") else "l"
+              for c in nd._split_table_row(rows[1])]
+    aligns = (aligns + ["l"] * n)[:n]
+    cells = ["  table.header(%s)," % ", ".join("[%s]" % para(h, ctx) for h in header)]
+    for r in rows[2:]:
+        row = (nd._split_table_row(r) + [""] * n)[:n]
+        cells.append("  " + " ".join("[%s]," % para(c, ctx) for c in row))
+    return table_wrap("\n".join(cells), n, aligns, attrs, ctx)
+
+
+def grid_table(b, ctx):
+    tbl, attr = nd.parse_grid_table(b)
+    attrs = nd.parse_figure_attrs(nd._TABLE_ATTR_LINE_RE.match(attr).group(1)) if attr else {}
+    cells = []
+    for cl in sorted(tbl["cells"], key=lambda c: (c["row"], c["col"])):
+        body = "#parbreak()".join(para(p, ctx) for p in cl["paras"])
+        span = []
+        if cl["cs"] > 1:
+            span.append("colspan: %d" % cl["cs"])
+        if cl["rs"] > 1:
+            span.append("rowspan: %d" % cl["rs"])
+        cells.append("  table.cell(%s)[%s]," % (", ".join(span), body) if span else "  [%s]," % body)
+    return table_wrap("\n".join(cells), tbl["ncols"], tbl["aligns"], attrs, ctx)
+
+
+def environment(lines, ctx):
+    m = nd.ENV_OPEN_RE.match(lines[0])
+    name, attrs = m.group(1), nd.parse_attrs(m.group(2))
+    inner = lines[1:-1] if nd.ENV_CLOSE_RE.match(lines[-1]) else lines[1:]
+    tmpl = ctx.cfg["environments"].get(name) or {}
+    mode = str(tmpl.get("lines", "")).lower()
+    if mode == "raw":
+        ctx.warn("raw 환경 :::{%s} 은 생략합니다." % name)
+        return ""
+    if name == "thebibliography":
+        ctx.warn("thebibliography 는 시제품에서 다루지 않습니다.")
+        return ""
+    label = (attrs.get("label") or "").strip("{}\"'")
+    tail = ""
+    if label:
+        ctx.labels.add(label_name(label))
+        tail = " <%s>" % label_name(label)
+    if name in ("figure", "table"):
+        body = blocks(inner, ctx)
+        cap = attrs.get("caption")
+        kind = "image" if name == "figure" else "table"
+        return "#figure(kind: %s%s)[\n%s\n]%s" % (
+            kind, ", caption: [%s]" % para(cap, ctx) if cap else "", body, tail)
+
+    title = attrs.get("title")
+    if name == "boxedt" and inner:
+        mm = re.match(r"\s*\[([^\]]*)\]\s*(.*)$", inner[0])
+        if mm:
+            title, inner = mm.group(1), [mm.group(2)] + list(inner[1:])
+    fn = str(ctx.user_envs.get(name) or "env-" + name)
+    if not re.fullmatch(_IDENT, fn):
+        fn = "env-unknown"
+    if fn == "env-" + name and name not in _BUILTIN_ENVS:
+        ctx.stub(fn, "#let %s(..a) = block(a.pos().at(-1))" % fn)
+        ctx.warn("모르는 환경 :::{%s} → %s (<원고>_style.typ 에서 정의할 수 있습니다)" % (name, fn))
+    if mode == "keep":
+        rows = [x.strip() for x in inner]
+        while rows and not rows[0]:
+            rows.pop(0)
+        while rows and not rows[-1]:
+            rows.pop()
+        body = "\n".join(
+            (para(x, ctx) + (" #linebreak()" if i + 1 < len(rows) and rows[i + 1] else "")) if x else ""
+            for i, x in enumerate(rows))
+    else:
+        body = blocks(inner, ctx)
+    args = "(title: [%s])" % para(title, ctx) if title else ""
+    return "#%s%s[\n%s\n]%s" % (fn, args, body, tail)
+
+
+_BUILTIN_ENVS = {"theorem", "lemma", "corollary", "proof", "abstract", "boxedt", "quote", "quotation",
+                 "center", "flushleft", "flushright", "verse", "hverse"}
+
+
+# ── 블록 이전 단계 ────────────────────────────────────────────
+def code_block(lang, body, ctx):
+    if lang == "typst-raw":
+        return body
+    if lang in ("raw", "tex", "latex") or lang.startswith("external"):
+        ctx.warn("%s 블록은 생략합니다." % (lang or "raw"))
+        return ""
+    lang = {"verb": "text", "verbatim": "text"}.get(lang, lang)
+    return "#raw(block: true, lang: %s, %s)" % (qs(lang or "text"),
+                                                 '"%s"' % body.replace("\\", "\\\\").replace('"', '\\"')
+                                                 .replace("\n", "\\n"))
+
+
+def protect_blocks(text, ctx):
+    lines, out, i = text.split("\n"), [], 0
+    while i < len(lines):
+        m = nd._FENCE_OPEN_RE.match(lines[i])
+        if not m:
+            out.append(lines[i])
+            i += 1
+            continue
+        n, lang, body = len(m.group(1)), m.group(2), []
+        i += 1
+        while i < len(lines):
+            c = nd._FENCE_CLOSE_RE.match(lines[i])
+            if c and len(c.group(1)) >= n:
+                i += 1
+                break
+            body.append(lines[i])
+            i += 1
+        out.append(ctx.pr.protect(code_block(lang, "\n".join(body), ctx)))
+    text = "\n".join(out)
+    text = nd.scope_cut_endinput(nd.COMMENT_RE.sub(nd._scope_replace(text), text))
+    if ctx.cfg.get("linecomment"):
+        text = nd.LINECOMMENT_RE.sub("", text)
+
+    def skip(raw):
+        ctx.warn("raw LaTeX 표(tabular/tblr)는 생략합니다.")
+        return ""
+    for rx, fn in ((nd.MATH_ENV_RE, lambda r: math_block(r, ctx)), (nd.TABLE_ENV_RE, skip),
+                   (nd.DISPLAY_MATH_RE, lambda r: math_block(r, ctx))):
+        text, _ = nd._protect_regex_outside_code(text, rx, lambda raw, fn=fn: ctx.pr.protect(fn(raw)))
+    return text
+
+
+class _RawTex:
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def protect(self, raw):
+        self.ctx.warn("{{tex:...}} 로 넣은 raw LaTeX 은 생략합니다.")
+        return ""
+
+
+# ── 문서 ──────────────────────────────────────────────────────
+def title_args(ctx):
+    def smaller(s):
+        parts = re.split(r"\\(?:smaller|small)\b\s*", s, maxsplit=1)
+        out = para(parts[0].strip(), ctx)
+        if len(parts) > 1:
+            out += " #text(size: 0.7em)[%s]" % para(parts[1].strip(), ctx)
+        return out
+    args = []
+    meta = ctx.meta
+    if meta.get("title"):
+        args.append("title: [%s]" % smaller(" ".join(str(meta["title"]).split())))
+    a = meta.get("author")
+    if a:
+        a = a if isinstance(a, list) else [a]
+        args.append("authors: (%s,)" % ", ".join("[%s]" % para(str(x), ctx) for x in a))
+    if meta.get("date"):
+        args.append("date: [%s]" % para(str(meta["date"]), ctx))
+    return ", ".join(args)
+
+
+def convert(body, ctx, src):
+    if re.search(r"(?m)^={4,}", body):
+        ctx.warn("Beamer 프레임(=====)은 아직 지원하지 않아 글자 그대로 나옵니다.")
+    if re.search(r"(?m)^ {0,3}```+[ \t]*showexam", body):
+        ctx.warn("showexam 은 아직 지원하지 않습니다(결과 칸이 나오지 않습니다).")
+    body = nd.resolve_includes(body, ctx.base_dir, _RawTex(ctx), self_path=src)
+    body = protect_blocks(body, ctx)
+    body, ctx.cfg["_footnotes"] = nd.extract_footnotes(body)
+    body, ctx.cfg["_refdefs"] = nd.extract_reference_defs(body)
+    main = ctx.pr.restore(blocks(body.split("\n"), ctx))
+    head = []
+    if ctx.meta.get("maketitle") or "\\maketitle" in str(ctx.meta.get("beforestart", "")):
+        head.append("#titleblock(%s)" % title_args(ctx))
+    toc = ctx.meta.get("tocloft")
+    if isinstance(toc, dict) and toc.get("toc"):
+        head.append("#outline(title: [차례])")
+    return "\n\n".join(head + [main]) + "\n"
+
+
+def load_cfg(meta, src, cli_config):
+    cfg_path = cli_config or meta.get("mapping")
+    paths = cfg_path if isinstance(cfg_path, list) else ([cfg_path] if cfg_path else [])
+    found = []
+    for one in paths:
+        p, tried = nd.resolve_resource(one, near=[src.parent])
+        if p is None:
+            raise nd.ConfigError("매핑 파일을 찾을 수 없습니다: %s" % one)
+        found.append(p)
+    cfg = nd.load_configs(found)
+    if meta.get("mappingrule"):
+        extra = nd.yaml.safe_load(meta["mappingrule"])
+        if isinstance(extra, dict):
+            cfg = nd.deep_merge(cfg, extra)
+    return cfg
+
+
+STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기가 덮어쓰지 않는다.
+// ndhmd.typ 의 함수를 같은 이름으로 다시 정의하면 이쪽이 이긴다.
+#import "ndhmd.typ": *
+
+#let style(body) = {
+  show: ndhmd-doc.with(
+    paper: "a4",
+    size: 10pt,
+    linestretch: 1.3,    // 구미어 문서는 1.0 안팎
+    chapters: %s,
+  )
+  body
+}
+"""
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="ndhmd → Typst (시제품)")
+    ap.add_argument("input")
+    ap.add_argument("-o", "--output")
+    ap.add_argument("--style", help="자동 생성 파일 대신 쓸 스타일 .typ")
+    ap.add_argument("--config", help="mapping yaml")
+    ap.add_argument("--setup")
+    ap.add_argument("--pdf", action="store_true", help="typst 로 PDF 까지 만든다")
+    ap.add_argument("--fetch-images", action="store_true", help="URL 그림을 _images/ 에 내려받는다")
+    ap.add_argument("--version", action="version", version=__version__)
+    a = ap.parse_args(argv)
+    src = Path(a.input).resolve()
+    out = Path(a.output).resolve() if a.output else src.with_suffix(".typ")
+    try:
+        text = nd.read_source_text(src)
+        text = text[0] if isinstance(text, tuple) else text
+        try:
+            meta, body, _ = nd.resolve_meta(text, src, cli_setup=a.setup)
+        except nd.SetupError as e:
+            print("경고: setup 을 읽지 못해 원고의 front matter 만 씁니다. %s" % str(e).split("\n")[0],
+                  file=sys.stderr)
+            raw, body = nd.split_frontmatter(text, source=src)
+            meta = nd.merge_meta({}, {k: v for k, v in (raw or {}).items() if k.rstrip("+") != "setup"})
+        cfg = load_cfg(meta, src, a.config)
+        top = meta.get("toplevel")
+        ctx = Ctx(cfg, meta, src.parent)
+        ctx.fetch = a.fetch_images
+        content = convert(body, ctx, src)
+    except (nd.SourceError, nd.SetupError, nd.ConfigError, nd.IncludeError) as e:
+        print("오류: %s" % e, file=sys.stderr)
+        return 1
+
+    if meta.get("preamble") or meta.get("beforestart"):
+        print("알림: preamble:/beforestart: 의 LaTeX 설정은 옮기지 않습니다.", file=sys.stderr)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    base = out.parent / "ndhmd.typ"
+    if (_HERE / "ndhmd.typ").resolve() != base.resolve():
+        shutil.copyfile(_HERE / "ndhmd.typ", base)
+
+    tcfg = cfg.get("typst") if isinstance(cfg.get("typst"), dict) else {}
+    chosen = a.style or tcfg.get("style")
+    if chosen:
+        sp = Path(chosen) if Path(chosen).is_absolute() else src.parent / chosen
+        if not sp.is_file():
+            print("오류: 스타일 파일이 없습니다: %s" % sp, file=sys.stderr)
+            return 1
+        style = out.parent / sp.name
+        if sp.resolve() != style.resolve():
+            shutil.copyfile(sp, style)
+    else:
+        style = out.parent / (out.stem + "_style.typ")
+        if not style.exists():
+            style.write_text(STYLE_SKELETON % ("true" if top in ("chapter", "part") else "false"),
+                             encoding="utf-8")
+
+    # 그림 파일: 출력 폴더가 원고 폴더와 다르면 함께 옮긴다
+    for rel in sorted(ctx.assets):
+        s, d = src.parent / rel, out.parent / rel
+        if not s.is_file():
+            ctx.warn("그림 파일이 없습니다: %s" % rel)
+        elif s.resolve() != d.resolve():
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(s, d)
+
+    head = ["// ndhmd2typst %s 가 %s 에서 만듦. 고치지 말 것." % (__version__, src.name),
+            '#import "ndhmd.typ": *'] + list(ctx.stubs.values()) + \
+           ['#import "%s": *' % style.name, "#show: style", ""]
+    out.write_text("\n".join(head) + "\n" + content, encoding="utf-8")
+    print("변환 완료: %s" % out)
+
+    if a.pdf:
+        pdf = out.with_suffix(".pdf")
+        try:
+            import typst
+            typst.compile(str(out), output=str(pdf),
+                          package_cache_path=os.environ.get("TYPST_PACKAGE_CACHE_PATH"))
+        except ImportError:
+            exe = shutil.which("typst")
+            if not exe:
+                print("오류: typst 가 없습니다 (pip install typst).", file=sys.stderr)
+                return 1
+            import subprocess
+            return subprocess.call([exe, "compile", str(out), str(pdf)])
+        except Exception as e:
+            print("오류: Typst 컴파일 실패: %s" % e, file=sys.stderr)
+            return 1
+        print("PDF: %s" % pdf)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
