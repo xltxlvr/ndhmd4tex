@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.29.0"
+__version__ = "0.29.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -368,7 +368,7 @@ DEFAULT_CONFIG = {
         "name:": r"\nameref{%s}",
         "C:": r"\Cref{%s}",
     },
-    # 인라인 raw 스팬 `...`{=포맷} 에서 "그대로 통과"로 인정할 포맷 이름.
+    # raw 스팬 `...`{=포맷} 과 raw 펜스 ```{=포맷} 에서 "그대로 통과"로 인정할 포맷 이름.
     # 여기 없는 포맷(예: {=html})은 Pandoc과 마찬가지로 통째로 버려진다.
     "raw_inline_formats": ["latex", "tex", "raw"],
     # inline 규칙 **앞에** 덧붙일 규칙들. inline 은 리스트형이라 손대면 전체가
@@ -2441,12 +2441,18 @@ LINECOMMENT_RE = re.compile(r"^//.*\n?", re.MULTILINE)
 # CommonMark와 동일하게: 여는 펜스는 (선택적 들여쓰기 0~3칸) + 백틱 3개 이상 +
 # (선택) 언어 태그. 닫는 펜스는 (들여쓰기 0~3칸) + 백틱만으로 이루어진 줄이며,
 # 그 개수가 여는 펜스의 개수 "이상"이어야 한다.
-_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,})[ \t]*([a-zA-Z0-9_-]*)[ \t]*$")
+# 언어 칸에는 `{=포맷}`(Pandoc 의 raw 블록 표시)도 올 수 있다.
+_FENCE_OPEN_RE = re.compile(
+    r"^ {0,3}(`{3,})[ \t]*(\{=[a-zA-Z][a-zA-Z0-9_+-]*\}|[a-zA-Z0-9_-]*)[ \t]*$")
 _FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,})[ \t]*$")
 
 
 def _render_code_block(lang, body, cfg):
     lang = (lang or "").strip()
+    if lang.startswith("{="):
+        # raw 블록: 이 출력이 받는 포맷(raw_inline_formats)이면 그대로, 아니면 통째로 버린다.
+        fmt = lang[2:-1].lower()
+        return body if fmt in cfg.get("raw_inline_formats", ()) else ""
     if lang in ["raw", "tex", "latex"]:
         return body
     elif not lang or lang in ["text", "verb"]:

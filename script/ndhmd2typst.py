@@ -17,13 +17,16 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
     import ndhmd4tex as nd
 except ImportError as e:  # pragma: no cover
     sys.exit("오류: ndhmd4tex.py 를 ndhmd2typst.py 옆에 두거나 PYTHONPATH 에 넣으십시오. (%s)" % e)
+
+if not nd._FENCE_OPEN_RE.match("```{=typst}"):
+    sys.exit("오류: ndhmd4tex.py 0.29.1 이상이 필요합니다(지금 %s)." % nd.__version__)
 
 END = "\uE060"       # 함수 호출이 끝난 자리
 BR = "\uE061"        # 줄 끝 공백 두 칸
@@ -144,6 +147,7 @@ class Ctx:
         self.assets = set()
         self.wraps = []          # wrap 그림: (정렬, #figure/#image 코드)
         self.fetch = False       # --fetch-images
+        self.raw_blocks = set()  # ```{=typst} 의 내용
         self.warned = set()
         self.macro_re = nd.build_macro_re(cfg)
         self.refcite_re = nd.build_refcite_re(cfg)
@@ -265,22 +269,25 @@ def macro(tok, ctx, before):
 
 
 # ── 인라인 ────────────────────────────────────────────────────
+# raw 스팬 `...`{=포맷} 과 raw 펜스 ```{=포맷} 에서 이 출력이 받는 포맷.
+# LaTeX 쪽의 raw_inline_formats 와 별개이며, 다른 포맷은 통째로 버린다.
+RAW_FORMATS = ("typst",)
+
+
 def code_spans(text, ctx, P):
     def sub(m):
         body, raw = m.group(2), m.group(3)
         if raw is not None:
-            if raw == "typst":
-                return P(body)
-            return P("") if raw not in ("latex", "tex", "raw") else P(macro_or_skip(body, ctx))
+            if raw.lower() not in RAW_FORMATS:
+                return P("")
+            if len(body) >= 2 and body[0] == body[-1] == " " and body.strip():
+                body = body[1:-1]
+            # `#이름` `#f(..)` 뒤에 ( [ . ; 가 오면 Typst 가 이어 읽으므로 표지를 단다
+            return P(body + (END if re.match(r"#.*[\w)\]]$", body) else ""))
         if len(body) >= 2 and body[0] == body[-1] == " " and body.strip():
             body = body[1:-1]
         return P(call("raw", qs(body)))
     return re.sub(r"(?<!\\)(`+)(?!`)(.+?)(?<!`)\1(?!`)(?:\{=([A-Za-z0-9_+-]+)\})?", sub, text)
-
-
-def macro_or_skip(body, ctx):
-    ctx.warn("raw LaTeX 인라인은 생략합니다: %s" % body[:40])
-    return ""
 
 
 def note(body, tag, ctx):
@@ -599,6 +606,11 @@ def kind_of(b, ctx):
 _BLOCKISH = ("#figure(", "#wrap-content(", "#image(", "#rect(", "#pagebreak(", "#v(")
 
 
+# raw Typst 블록이 이런 줄로 시작하는 것을 담으면 블록 요소를 내놓는다고 본다
+_RAW_BLOCKISH = re.compile(
+    r"(?m)^#(?:figure|table|grid|block|align|rect|line|image|quote|columns|stack|pad|v|pagebreak)\b")
+
+
 def blocks(lines, ctx):
     bl = []
     for b, mark in nd.split_blocks(lines):
@@ -639,10 +651,16 @@ def blocks(lines, ctx):
             piece = ctx.pr.restore(b[0].strip())
         if piece.strip():
             blockish = any(x.startswith(_BLOCKISH) for x in piece.strip().split("\n"))
-            if k == "para" and need_indent and not piece.lstrip().startswith(_BLOCKISH):
+            if (k == "para" and need_indent and not piece.lstrip().startswith(_BLOCKISH)
+                    and not any(r and piece.lstrip().startswith(r) for r in ctx.raw_blocks)):
                 piece = "#parindent; " + piece
             # 앞이 블록이고 빈 줄(또는 제목)로 떨어져 있으면 다음 문단을 들여 쓴다
-            need_indent = (k != "para" or blockish) and (mark is True or k == "heading")
+            if k == "placeholder" and piece.strip() in ctx.raw_blocks:
+                # #set #let 만 담은 raw 블록은 앞뒤 문단의 관계를 바꾸지 않는다
+                if _RAW_BLOCKISH.search(piece):
+                    need_indent = mark is True
+            else:
+                need_indent = (k != "para" or blockish) and (mark is True or k == "heading")
             out.append(piece)
             # 빈 줄 없이 이어진 블록은 새 문단이 아니다
             out.append("\n\n" if mark is True or k == "heading" else "\n")
@@ -803,8 +821,12 @@ _BUILTIN_ENVS = {"theorem", "lemma", "corollary", "proof", "abstract", "boxedt",
 
 # ── 블록 이전 단계 ────────────────────────────────────────────
 def code_block(lang, body, ctx):
-    if lang == "typst-raw":
-        return body
+    if lang.startswith("{="):
+        if lang[2:-1].lower() not in RAW_FORMATS:
+            return ""
+        ctx.raw_blocks.add(body.strip())
+        # 앞 글에 빈 줄 없이 붙여 써도 = - + 같은 줄머리 문법이 살도록
+        return "\n" + body
     if lang in ("raw", "tex", "latex") or lang.startswith("external"):
         ctx.warn("%s 블록은 생략합니다." % (lang or "raw"))
         return ""
@@ -877,12 +899,12 @@ def title_args(ctx):
 
 
 def convert(body, ctx, src):
-    if re.search(r"(?m)^={4,}", body):
-        ctx.warn("Beamer 프레임(=====)은 아직 지원하지 않아 글자 그대로 나옵니다.")
     if re.search(r"(?m)^ {0,3}```+[ \t]*showexam", body):
         ctx.warn("showexam 은 아직 지원하지 않습니다(결과 칸이 나오지 않습니다).")
     body = nd.resolve_includes(body, ctx.base_dir, _RawTex(ctx), self_path=src)
     body = protect_blocks(body, ctx)
+    if re.search(r"(?m)^={4,}", body):
+        ctx.warn("Beamer 프레임(=====)은 아직 지원하지 않아 글자 그대로 나옵니다.")
     body, ctx.cfg["_footnotes"] = nd.extract_footnotes(body)
     body, ctx.cfg["_refdefs"] = nd.extract_reference_defs(body)
     main = ctx.pr.restore(blocks(body.split("\n"), ctx))

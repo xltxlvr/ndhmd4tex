@@ -1802,6 +1802,27 @@ override한다(리스트형 키라 override 시 전체가 교체된다 — 19장
 `latex` 코드 펜스를 쓴다. 이 스팬은 문단을 나눌 수 없는 **문장 중간**을
 위한 것이다.
 
+**출력마다 다른 raw 조각(블록).** 펜스의 언어 칸에 `{=포맷}`을 쓰면(Pandoc의 raw 블록
+표시) 그 포맷을 받는 출력에서만 통과하고 나머지 출력에서는 통째로 버려진다.
+인라인 `...`{=포맷}과 같은 규칙이다.
+
+````markdown
+```{=typst}
+#pagebreak()
+```
+
+```{=html}
+<div class="note">HTML에만 들어간다</div>
+```
+````
+
+받는 포맷은 출력마다 다르다 — `ndhmd4tex`는 `latex`·`tex`·`raw`(`raw_inline_formats`),
+`ndhmd2html`은 `html`·`html5`·`xhtml`(그리고 `latex`/`tex`는 raw LaTeX 블록과 같은
+취급)이고, `ndhmd2typst`는 `typst`를 받는다. 일반 ` ```typst ` 펜스는 이 뜻이
+**아니다**: 그것은 언제나 Typst 코드를 *보여 주는* 코드 블록이다(` ```tex `·` ```raw `만
+예전부터 raw 통과). 코드를 보여 주는 것과 출력에 심는 것이 헷갈리지 않도록 raw는
+`{=포맷}`으로만 쓴다.
+
 
 ### 7.2. 물결표(`~`) 정책
 

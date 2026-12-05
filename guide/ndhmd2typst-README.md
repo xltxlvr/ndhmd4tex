@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.3 (시제품)
+# ndhmd2typst 0.1.4 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -38,6 +38,22 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
         style: mybook.typ
         macros: {MiniPostIt: minipostit}      # \MiniPostIt -> #minipostit
         environments: {postit: postit}        # :::{postit} -> #postit[...]
+
+## raw Typst (`{=typst}`)
+
+`ndhmd4tex.py` 0.29.1 이상이 필요하다.
+
+    ```{=typst}
+    #set text(fill: navy)
+    ```
+
+    문장 안에서는 `#h(2em)`{=typst} 처럼 쓴다.
+
+- `{=typst}` 는 Typst 출력에만 그대로 들어가고, `ndhmd4tex` 는 통째로 버린다.
+- `{=latex}` `{=tex}` `{=raw}` `{=html}` 은 Typst 출력에서 경고 없이 버린다.
+- `=` 이 없는 ```` ```typst ```` 는 지금까지처럼 코드를 보여 주는 블록이다.
+- 환경(`:::`)이나 인용 안의 `#set` `#let` 은 그 블록 안에서만 유효하다(Typst 의 범위 규칙).
+- `#set` `#let` 만 담은 블록은 앞뒤 문단의 들여쓰기에 관여하지 않는다.
 
 ## 되는 것
 

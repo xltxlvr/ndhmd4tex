@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -1698,6 +1698,13 @@ def raw_tex(src, ctx):
 
 def code_block(lang, body, ctx):
     lang = (lang or "").strip()
+    if lang.startswith("{="):
+        fmt = lang[2:-1].lower()
+        if fmt in ("html", "html5", "xhtml"):
+            return blk(body)                       # ```{=html} 은 그대로 내보낸다
+        if fmt in ("latex", "tex"):
+            return raw_tex(body, ctx)              # 기존 raw LaTeX 와 같은 취급
+        return ""                                  # 다른 포맷(typst 등)을 겨냥한 조각은 버린다
     if lang in ("raw", "tex", "latex"):
         return raw_tex(body, ctx)
     cls = "" if lang in ("", "text", "verb") else ' class="language-%s"' % esc_attr(lang)

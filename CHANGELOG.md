@@ -1,5 +1,9 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.29.1 / ndhmd2html 0.10.1
+
+- 출력마다 다른 raw 조각을 코드 펜스로도 쓸 수 있다: ```` ```{=typst} ```` ... ```` ``` ````(Pandoc 의 raw 블록 표시). 그 포맷을 받는 출력에서만 통과하고 나머지에서는 통째로 버린다. 인라인 `...`{=포맷} 과 같은 규칙이다. ndhmd4tex 는 `raw_inline_formats`(latex tex raw)를, ndhmd2html 은 html·html5·xhtml 을 받고 latex/tex 는 raw LaTeX 블록과 같게 다룬다. 그냥 ```` ```typst ```` 나 ```` ```html ```` 은 이전처럼 코드를 *보여 주는* 블록이다. 이전에는 ```` ```{=포맷} ```` 줄을 펜스로 알아보지 못해 안의 내용이 본문으로 읽혔다. 가이드 7.1절.
+
 ## ndhmd2html 0.10.0
 
 - `--pdf`: LaTeX 없이 HTML 을 거쳐 바로 PDF 를 만든다(Chrome/Edge/Chromium 을 PATH 와 흔한 설치 위치에서 찾고, 파이썬 `playwright` 가 있으면 먼저 쓴다). `--paper`, `--margin`, `--keep-html`. 제목이 있으면 표제를 넣고, 쪽번호는 아래 가운데에 넣는다. 스타일은 HTML 변환과 같은 `<이름>_simple.css`(사용자 정의 환경·span 의 모양)와 한 번 만들어 두고 덮어쓰지 않는 `<이름>_print.css`(글꼴·쪽 나눔·`@page`)를 읽고, 그 뒤에 `--css` 를 얹는다. 각주는 문서 끝에 모이고 목차에 쪽번호는 없다(브라우저 인쇄의 한계). 가이드 1.7 절.

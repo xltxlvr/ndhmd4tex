@@ -1941,6 +1941,28 @@ For raw LaTeX at the block level, use the `raw` / `tex` / `latex` code
 fences from section 10 instead. This span is for the **middle of a
 sentence**, where you cannot afford to break the paragraph.
 
+**Raw fragments that differ per output (blocks).** Put `{=format}` in the fence's
+language slot (Pandoc's raw-block marker) and it passes only in an output that accepts
+that format; every other output drops it entirely. The rule is the same as for the
+inline `...`{=format}.
+
+````markdown
+```{=typst}
+#pagebreak()
+```
+
+```{=html}
+<div class="note">HTML only</div>
+```
+````
+
+Each output accepts its own formats — `ndhmd4tex`: `latex`, `tex`, `raw`
+(`raw_inline_formats`); `ndhmd2html`: `html`, `html5`, `xhtml` (and `latex`/`tex` are
+treated like a raw LaTeX block); `ndhmd2typst`: `typst`. A plain ` ```typst ` fence does
+**not** mean this: it is always a code block that *shows* Typst code (only ` ```tex `
+and ` ```raw ` have always been raw pass-through). So that showing code and injecting
+into the output are never confused, raw is written only as `{=format}`.
+
 
 ### 7.2. The tilde (`~`) policy
 
