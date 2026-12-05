@@ -54,7 +54,9 @@ else
 fi
 
 # --bin 으로 설치되는 파일 목록
-BIN_FILES=("ndhmd4tex" "ndhmdsync" "ndhmd2html" "ndhmd-default.nmd")
+# (ndhmd4tex.py는 ndhmd2typst.py가 "import ndhmd4tex"로 불러오기 위한 .py 확장자
+#  사본이고, ndhmd.typ은 ndhmd2typst.py가 자기 옆에서 찾는 Typst 템플릿이다)
+BIN_FILES=("ndhmd4tex" "ndhmd4tex.py" "ndhmdsync" "ndhmd2html" "ndhmd2typst" "ndhmd.typ" "ndhmd-default.nmd")
 
 # sudo로 실행되었을 때, resources/guide/config 쪽에 생성된 파일/폴더의 소유권을
 # root가 아니라 실제 사용자(SUDO_USER)로 되돌린다. --bin 쪽 대상(/usr/local/bin,
@@ -209,11 +211,21 @@ if [ -n "$BIN_ARG" ]; then
     cp "script/ndhmd4tex.py" "$BIN_DIR/ndhmd4tex" || { echo "[Error] Failed to copy ndhmd4tex.py"; exit 1; }
     chmod +x "$BIN_DIR/ndhmd4tex"
 
+    # ndhmd2typst.py가 "import ndhmd4tex"로 모듈을 불러오므로, 확장자 없는 실행형
+    # 사본과 별도로 .py 확장자가 붙은 사본도 같은 디렉터리에 둔다
+    cp "script/ndhmd4tex.py" "$BIN_DIR/ndhmd4tex.py" || { echo "[Error] Failed to copy ndhmd4tex.py (module copy)"; exit 1; }
+
     cp "script/ndhmdsync.py" "$BIN_DIR/ndhmdsync" || { echo "[Error] Failed to copy ndhmdsync.py"; exit 1; }
     chmod +x "$BIN_DIR/ndhmdsync"
 
     cp "script/ndhmd2html.py" "$BIN_DIR/ndhmd2html" || { echo "[Error] Failed to copy ndhmd2html.py"; exit 1; }
     chmod +x "$BIN_DIR/ndhmd2html"
+
+    cp "script/ndhmd2typst.py" "$BIN_DIR/ndhmd2typst" || { echo "[Error] Failed to copy ndhmd2typst.py"; exit 1; }
+    chmod +x "$BIN_DIR/ndhmd2typst"
+
+    # ndhmd2typst.py가 실행 시 자기 옆에서 찾아 출력 폴더로 복사하는 Typst 템플릿
+    cp "script/ndhmd.typ" "$BIN_DIR/" || { echo "[Error] Failed to copy ndhmd.typ"; exit 1; }
 
     cp "script/ndhmd-default.nmd" "$BIN_DIR/" || { echo "[Error] Failed to copy ndhmd-default.nmd"; exit 1; }
 

@@ -108,6 +108,10 @@ if defined BIN_DIR (
     if exist "!BIN_DIR!\ndhmd4tex.exe" echo   - !BIN_DIR!\ndhmd4tex.exe
     if exist "!BIN_DIR!\ndhmd4tex.py" echo   - !BIN_DIR!\ndhmd4tex.py
     if exist "!BIN_DIR!\ndhmd4tex.cmd" echo   - !BIN_DIR!\ndhmd4tex.cmd
+    if exist "!BIN_DIR!\ndhmd2typst.exe" echo   - !BIN_DIR!\ndhmd2typst.exe
+    if exist "!BIN_DIR!\ndhmd2typst.py" echo   - !BIN_DIR!\ndhmd2typst.py
+    if exist "!BIN_DIR!\ndhmd2typst.cmd" echo   - !BIN_DIR!\ndhmd2typst.cmd
+    if exist "!BIN_DIR!\ndhmd.typ" echo   - !BIN_DIR!\ndhmd.typ
     if exist "!BIN_DIR!\ndhmd2html.exe" echo   - !BIN_DIR!\ndhmd2html.exe
     if exist "!BIN_DIR!\ndhmd2html.py" echo   - !BIN_DIR!\ndhmd2html.py
     if exist "!BIN_DIR!\ndhmd2html.cmd" echo   - !BIN_DIR!\ndhmd2html.cmd
@@ -134,6 +138,10 @@ if defined BIN_DIR (
     if exist "!BIN_DIR!\ndhmd4tex.exe" (del /f /q "!BIN_DIR!\ndhmd4tex.exe" && echo Removed !BIN_DIR!\ndhmd4tex.exe)
     if exist "!BIN_DIR!\ndhmd4tex.py" (del /f /q "!BIN_DIR!\ndhmd4tex.py" && echo Removed !BIN_DIR!\ndhmd4tex.py)
     if exist "!BIN_DIR!\ndhmd4tex.cmd" (del /f /q "!BIN_DIR!\ndhmd4tex.cmd" && echo Removed !BIN_DIR!\ndhmd4tex.cmd)
+    if exist "!BIN_DIR!\ndhmd2typst.exe" (del /f /q "!BIN_DIR!\ndhmd2typst.exe" && echo Removed !BIN_DIR!\ndhmd2typst.exe)
+    if exist "!BIN_DIR!\ndhmd2typst.py" (del /f /q "!BIN_DIR!\ndhmd2typst.py" && echo Removed !BIN_DIR!\ndhmd2typst.py)
+    if exist "!BIN_DIR!\ndhmd2typst.cmd" (del /f /q "!BIN_DIR!\ndhmd2typst.cmd" && echo Removed !BIN_DIR!\ndhmd2typst.cmd)
+    if exist "!BIN_DIR!\ndhmd.typ" (del /f /q "!BIN_DIR!\ndhmd.typ" && echo Removed !BIN_DIR!\ndhmd.typ)
     if exist "!BIN_DIR!\ndhmd2html.exe" (del /f /q "!BIN_DIR!\ndhmd2html.exe" && echo Removed !BIN_DIR!\ndhmd2html.exe)
     if exist "!BIN_DIR!\ndhmd2html.py" (del /f /q "!BIN_DIR!\ndhmd2html.py" && echo Removed !BIN_DIR!\ndhmd2html.py)
     if exist "!BIN_DIR!\ndhmd2html.cmd" (del /f /q "!BIN_DIR!\ndhmd2html.cmd" && echo Removed !BIN_DIR!\ndhmd2html.cmd)
@@ -239,6 +247,48 @@ if exist "pyinstaller\ndhmd4tex.exe" (
     goto :copy_err
 )
 :: --- ndhmd4tex 복사 및 .cmd 생성 분기 처리 끝 ---
+
+:: --- ndhmd2typst 복사 및 .cmd 생성 분기 처리 시작 ---
+:: .exe는 script\ 가 아니라 pyinstaller\ 아래에서 찾는다 (ndhmd4tex와 동일한 방식)
+if exist "pyinstaller\ndhmd2typst.exe" (
+    copy /Y "pyinstaller\ndhmd2typst.exe" "!BIN_DIR!\" >nul
+    if errorlevel 1 goto :copy_err
+) else if exist "script\ndhmd2typst.py" (
+    copy /Y "script\ndhmd2typst.py" "!BIN_DIR!\" >nul
+    if errorlevel 1 goto :copy_err
+    echo [Info] ndhmd2typst.exe not found. Copied ndhmd2typst.py instead.
+
+    :: ndhmd2typst.cmd 생성 (괄호 중첩 버그를 피하기 위해 한 줄씩 출력)
+    echo @echo off> "!BIN_DIR!\ndhmd2typst.cmd"
+    echo python "%%~dp0ndhmd2typst.py" %%*>> "!BIN_DIR!\ndhmd2typst.cmd"
+
+    if errorlevel 1 (
+        echo [Error] Failed to create ndhmd2typst.cmd wrapper script.
+        goto :copy_err
+    )
+    echo [Info] Created ndhmd2typst.cmd wrapper in !BIN_DIR!
+) else (
+    echo [Error] Could not find ndhmd2typst.exe ^(pyinstaller\^) or ndhmd2typst.py ^(script\^).
+    goto :copy_err
+)
+
+:: ndhmd2typst.py가 "import ndhmd4tex"로 모듈을 불러오므로, ndhmd4tex의 실행형
+:: 사본(.exe 또는 .cmd 래퍼)과 별도로 .py 확장자가 붙은 사본도 같은 디렉터리에 둬야 한다
+if not exist "script\ndhmd4tex.py" (
+    echo [Error] ndhmd2typst needs script\ndhmd4tex.py ^(as an importable module^) but it was not found.
+    goto :copy_err
+)
+copy /Y "script\ndhmd4tex.py" "!BIN_DIR!\" >nul
+if errorlevel 1 goto :copy_err
+
+:: ndhmd2typst.py가 실행 시 자기 옆에서 찾아 출력 폴더로 복사하는 Typst 템플릿
+if not exist "script\ndhmd.typ" (
+    echo [Error] Could not find script\ndhmd.typ.
+    goto :copy_err
+)
+copy /Y "script\ndhmd.typ" "!BIN_DIR!\" >nul
+if errorlevel 1 goto :copy_err
+:: --- ndhmd2typst 복사 및 .cmd 생성 분기 처리 끝 ---
 
 :: --- ndhmd2html 복사 및 .cmd 생성 분기 처리 시작 ---
 :: .exe는 script\ 가 아니라 pyinstaller\ 아래에서 찾는다 (ndhmd4tex와 동일한 방식)
