@@ -980,7 +980,9 @@ STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기�
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="ndhmd → Typst (시제품)")
-    ap.add_argument("input")
+    ap.add_argument("input", nargs="?")
+    ap.add_argument("--init-setup", action="store_true",
+                    help="기본 ndhmd.typ 를 현재 폴더에 꺼내고 끝낸다")
     ap.add_argument("-o", "--output")
     ap.add_argument("--style", help="자동 생성 파일 대신 쓸 스타일 .typ")
     ap.add_argument("--config", help="mapping yaml")
@@ -989,6 +991,17 @@ def main(argv=None):
     ap.add_argument("--fetch-images", action="store_true", help="URL 그림을 _images/ 에 내려받는다")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
+    if a.init_setup:
+        dest = Path.cwd() / "ndhmd.typ"
+        if dest.exists():
+            print("오류: 이미 있습니다 — %s\n  덮어쓰지 않습니다. 새로 받으려면 기존 파일을 옮기거나 지우십시오." % dest,
+                  file=sys.stderr)
+            return 1
+        shutil.copyfile(_HERE / "ndhmd.typ", dest)
+        print("꺼냈습니다: %s\n  원고 폴더나 작업 폴더에 ndhmd.typ 가 있으면 변환기는 이것을 씁니다." % dest)
+        return 0
+    if not a.input:
+        ap.error("입력 .md 파일이 필요합니다 (기본 ndhmd.typ 만 꺼내려면 --init-setup)")
     src = Path(a.input).resolve()
     out = Path(a.output).resolve() if a.output else src.with_suffix(".typ")
     try:
@@ -1014,8 +1027,13 @@ def main(argv=None):
         print("알림: preamble:/beforestart: 의 LaTeX 설정은 옮기지 않습니다.", file=sys.stderr)
     out.parent.mkdir(parents=True, exist_ok=True)
     base = out.parent / "ndhmd.typ"
-    if (_HERE / "ndhmd.typ").resolve() != base.resolve():
-        shutil.copyfile(_HERE / "ndhmd.typ", base)
+    # 원고 폴더, 작업 폴더의 ndhmd.typ(--init-setup 으로 꺼내 고친 것)가 내장본보다 앞선다
+    lib = next((c for c in (src.parent / "ndhmd.typ", Path.cwd() / "ndhmd.typ") if c.is_file()),
+               _HERE / "ndhmd.typ")
+    if lib.resolve() != _HERE.joinpath("ndhmd.typ").resolve():
+        print("알림: %s 를 씁니다(내장 ndhmd.typ 대신)." % lib, file=sys.stderr)
+    if lib.resolve() != base.resolve():
+        shutil.copyfile(lib, base)
 
     tcfg = cfg.get("typst") if isinstance(cfg.get("typst"), dict) else {}
     chosen = a.style or tcfg.get("style")
