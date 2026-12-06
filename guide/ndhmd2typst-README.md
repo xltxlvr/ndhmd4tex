@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.4 (시제품)
+# ndhmd2typst 0.1.5 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -83,3 +83,14 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
   `wrapspec` 은 `l`/`r` 만 옮긴다.
 - URL 그림 캐시(`_images/`)는 ndhmd4tex 와 같다. 한 번 받아 둔 것은 옵션 없이도 쓴다.
 - `\<4...>` 를 『 』 로 옮긴 것은 임시 대응이다(`vqt` 함수에서 바꾼다).
+
+## 문서 언어와 간격 (0.1.5)
+
+- `원고_style.typ` 의 `ndhmd-doc.with(lang: "ko" | "en")` 한 줄로 요약/Abstract, 그림/Figure, 표/Table, 정리/Theorem, 증명/Proof, 차례/Contents, 캡션 구분(`. ` / `: `), 날짜 표기(`2026년 12월 7일` / `December 7, 2026`)가 함께 바뀐다. 컴파일 뒤에 이 값만 고쳐도 된다.
+- 낱말 하나만 바꾸려면 `labels: (abstract: [초록], figure: [Fig.])`.
+- 처음 `_style.typ` 을 만들 때의 `lang` 은 메타데이터 `lang:`, 없으면 preamble 의 `\usepackage[english]{babel}`, 그것도 없으면 한글 글자의 비율로 고른다. 영어면 `linestretch: 1.0` 으로 시작한다.
+- `\today` 는 변환할 때가 아니라 컴파일할 때의 날짜로 찍힌다(`lang` 을 따른다).
+- 제목 블록, abstract, 제목(section 계열)의 크기와 간격은 LaTeX article 클래스에 맞춘 값이다(10pt 기준). `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`(번호와 제목 사이, 기본 1em)으로 바꾼다.
+- `\verb|…|` 는 raw 로, TeX 식 따옴표 ``…'' 는 “…” 로 옮긴다.
+- `first-indent:` (`true`/`false`/`auto`) 는 제목·인용·수식 뒤의 첫 문단을 들여쓸지 정한다. `auto` 는 `lang` 을 따라 ko 는 `true`, en 은 `false`(LaTeX article 처럼 이어지는 문단만 들여씀). 처음 만드는 `_style.typ` 에 `lang` 과 함께 적힌다.
+- 문헌 인용(`[@key]`)과 `bibliography:`/`thebibliography` 는 아직 구현되지 않았다. 출력 `.typ` 끝에 그 사실을 주석으로 남기고 변환 때 경고한다.

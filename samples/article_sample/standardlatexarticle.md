@@ -3,6 +3,7 @@ setup: article.nmd
 toplevel: section
 title: Your Paper
 author: You
+date: \today
 maketitle: true
 preamble+: |
     % Language setting
@@ -15,6 +16,8 @@ preamble+: |
     \usepackage{amsmath}
     \usepackage{graphicx}
     \usepackage[colorlinks=true, allcolors=blue]{hyperref}
+    \usepackage{tabularray}
+    \UseTblrLibrary{booktabs}
 compileoption: --bibtex='bibtex'
 bibliography:
   backend: bibtex
@@ -51,11 +54,13 @@ Note that your figure will automatically be placed in the most appropriate place
 Use the table and tabular environments for basic tables --- see Table~[#tab:widgets], for example. For more information, please see this help article on [tables](https://www.overleaf.com/learn/latex/tables). 
 
 :::{table align="\centering",caption="An Example table.",label="tab:widgets"}
-\begin{tabular}{l|r}
-Item & Quantity \\\hline
-Widgets & 42 \\
-Gadgets & 13
-\end{tabular}
++---------+----------+
+| Item    | Quantity |
++:========+=========:+
+| Widgets | 42       |
++---------+----------+
+| Gadgets | 13       |
++---------+----------+
 :::
 
 ## How to add Comments and Track Changes

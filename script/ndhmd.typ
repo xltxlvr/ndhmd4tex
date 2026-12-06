@@ -2,6 +2,30 @@
 // 이 파일은 변환할 때마다 새로 덮어쓴다. 고칠 것은 <원고>_style.typ 에서 같은 이름으로 다시 정의한다.
 #import "@preview/mitex:0.2.7": mi as _mi, mitex as _mitex
 
+// ── 언어별 낱말(라벨) ────────────────────────────────────
+// ndhmd-doc 의 lang: 가 고른다. 낱말만 바꾸려면 labels: (abstract: [초록]) 처럼 덮어쓴다.
+#let _month-en = ("January", "February", "March", "April", "May", "June", "July",
+                  "August", "September", "October", "November", "December")
+#let ndhmd-label-sets = (
+  ko: (abstract: [요 약], figure: [그림], table: [표], theorem: [정리], lemma: [보조정리],
+       corollary: [따름정리], proof: [증명], contents: [차례], figures: [그림 차례],
+       tables: [표 차례], index: [찾아보기], caption-sep: [. ],
+       date: (y, m, d) => [#y\년 #m\월 #d\일]),
+  en: (abstract: [Abstract], figure: [Figure], table: [Table], theorem: [Theorem], lemma: [Lemma],
+       corollary: [Corollary], proof: [Proof], contents: [Contents], figures: [List of Figures],
+       tables: [List of Tables], index: [Index], caption-sep: [: ],
+       date: (y, m, d) => [#(_month-en.at(m - 1)) #d, #y]),
+)
+#let ndhmd-labels = state("ndhmd-labels", ndhmd-label-sets.ko)
+#let nlabel(key) = context ndhmd-labels.get().at(key)
+#let today = context {
+  let d = datetime.today()
+  (ndhmd-labels.get().date)(d.year(), d.month(), d.day())
+}
+#let toc() = context outline(title: ndhmd-labels.get().contents)
+#let lof() = context outline(title: ndhmd-labels.get().figures, target: figure.where(kind: image))
+#let lot() = context outline(title: ndhmd-labels.get().tables, target: figure.where(kind: table))
+
 // ── 수식 ────────────────────────────────────────────────
 #let m(src) = _mi(src)
 #let dm(src) = _mitex(src)
@@ -72,7 +96,7 @@
 }
 #let printindex(columns-count: 2) = {
   pagebreak(weak: true)
-  heading(numbering: none)[찾아보기]
+  heading(numbering: none, nlabel("index"))
   context {
     let entries = (:)
     for it in query(<ndhmd-index>) {
@@ -105,22 +129,24 @@
 }
 
 // ── 환경 ────────────────────────────────────────────────
-#let _theorem(supplement) = (title: none, body) => figure(
-  kind: "theorem", supplement: supplement,
+#let _theorem(key) = (title: none, body) => figure(
+  kind: "theorem", supplement: nlabel(key),
   numbering: n => context numbering("1.1", counter(heading).get().first(), n),
   {
-    [*#supplement #context counter(figure.where(kind: "theorem")).display(n => numbering("1.1", counter(heading).get().first(), n))*]
+    [*#nlabel(key) #context counter(figure.where(kind: "theorem")).display(n => numbering("1.1", counter(heading).get().first(), n))*]
     if title != none [ (#title)]
     [*.* ]
     body
   },
 )
-#let env-theorem = _theorem([정리])
-#let env-lemma = _theorem([보조정리])
-#let env-corollary = _theorem([따름정리])
-#let env-proof(title: none, body) = block[_증명._ #body #h(1fr) $square$]
+#let env-theorem = _theorem("theorem")
+#let env-lemma = _theorem("lemma")
+#let env-corollary = _theorem("corollary")
+#let env-proof(title: none, body) = block[_#nlabel("proof")._ #body #h(1fr) $square$]
 #let env-abstract(body) = block(inset: (x: 2.5em), {
-  align(center, strong[요 약])
+  set text(size: 0.9em)    // article 의 abstract 는 \small
+  align(center, strong(nlabel("abstract")))
+  v(0.83em)
   body
 })
 #let env-boxedt(title: none, body) = block[#if title != none { box(stroke: 0.5pt, inset: (x: 3pt), outset: (y: 3pt), strong(title)); [: ] }#body]
@@ -138,14 +164,16 @@
 
 // 제목·인용·운문 같은 블록 뒤에 빈 줄을 두고 시작하는 문단의 들여쓰기.
 // (Typst 는 이어지는 문단만 들여 쓴다. 둘레의 first-line-indent 설정을 따른다.)
-#let parindent = context h(par.first-line-indent.amount)
+#let ndhmd-firstindent = state("ndhmd-firstindent", true)
+#let parindent = context if ndhmd-firstindent.get() { h(par.first-line-indent.amount) }
 
 // ── 문서 ────────────────────────────────────────────────
-#let titleblock(title: none, authors: (), date: none) = align(center, block(below: 2em, {
+// LaTeX article 의 \maketitle: 제목 \LARGE, 저자·날짜 \large
+#let titleblock(title: none, authors: (), date: none) = align(center, block(below: 2.62em, {
   set par(first-line-indent: 0em, justify: false)
-  if title != none { block(text(1.7em, title)) }
-  for a in authors { block(above: 0.8em, a) }
-  if date != none { block(above: 0.8em, date) }
+  if title != none { block(text(1.728em, title)) }
+  for a in authors { block(above: 1.53em, text(1.2em, a)) }
+  if date != none { block(above: 1.14em, text(1.2em, date)) }
 }))
 
 #let ndhmd-doc(
@@ -157,25 +185,43 @@
   indent: 1em,
   chapters: false,      // toplevel: chapter 일 때 true
   quote-margin: 2.5em,  // 인용문 좌우 여백: LaTeX 의 quote 처럼 (본문 글자 크기 기준)
+  first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다(한글식), false: 이어지는 문단만(영어식). auto: ko 는 true, en 은 false
+  lang: "ko",           // "ko" | "en": 요약/Abstract, 그림/Figure, 날짜 표기 따위가 따라 바뀐다
+  labels: (:),          // 낱말만 따로 바꿀 때: (abstract: [초록], figure: [Fig.])
+  heading-sizes: (1.44em, 1.2em, 1em),   // LaTeX article 의 \Large \large \normalsize
+  heading-above: (1.02em, 1.17em, 1.17em),  // 앞 줄과의 간격
+  heading-below: (0.76em, 0.64em, 0.64em),  // 뒤 줄과의 간격
+  heading-gap: 1em,     // 번호와 제목 사이 (LaTeX 의 \quad)
   body,
 ) = {
+  let lb = ndhmd-label-sets.at(lang, default: ndhmd-label-sets.ko) + labels
+  ndhmd-labels.update(lb)
+  ndhmd-firstindent.update(if first-indent == auto { lang != "en" } else { first-indent })
   set page(paper: paper, margin: margin, numbering: "1")
   // 줄의 위아래를 1em 으로 고정해 두면 (기준선 간격) = 1em + leading 이 된다
   let gap = (1.2 * linestretch - 1) * 1em
-  set text(font: font, size: size, lang: "ko", top-edge: 0.8em, bottom-edge: -0.2em)
+  set text(font: font, size: size, lang: lang, top-edge: 0.8em, bottom-edge: -0.2em)
   set par(justify: true, leading: gap, spacing: gap, first-line-indent: indent,
           justification-limits: (tracking: (min: -0.01em, max: 0.02em)))
   set heading(numbering: "1.1", supplement: none)
   show quote.where(block: true): set pad(x: quote-margin)
   set math.equation(supplement: none)
-  set figure.caption(separator: [. ])
+  set figure.caption(separator: lb.caption-sep)
   show math.equation: set text(font: ("New Computer Modern Math", "Noto Serif CJK KR"))
-  show figure.where(kind: image): set figure(supplement: [그림])
-  show figure.where(kind: table): set figure(supplement: [표])
+  show figure.where(kind: image): set figure(supplement: lb.figure)
+  show figure.where(kind: table): set figure(supplement: lb.table)
   show figure.where(kind: table): set figure.caption(position: top)
   show figure.where(kind: "theorem"): set align(left)
   show figure.where(kind: "theorem"): set block(breakable: true)
-  show heading: set block(above: 1.8em, below: 1em)
+  show heading: it => {
+    let i = calc.min(it.level, 3) - 1
+    block(above: heading-above.at(i), below: heading-below.at(i), sticky: true, {
+      set text(size: heading-sizes.at(i), weight: "bold")
+      set par(first-line-indent: 0em, justify: false)
+      if it.numbering != none { counter(heading).display(it.numbering); h(heading-gap) }
+      it.body
+    })
+  }
   show heading.where(level: 1): it => { if chapters { pagebreak(weak: true) }; it }
   // 한글에는 기울임 글꼴이 없으므로 한글만 기울여 그린다
   show emph: it => {

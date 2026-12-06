@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -176,9 +176,9 @@ _CODE = {"newpage": "#pagebreak(weak: true)", "clearpage": "#pagebreak(weak: tru
          "bigskip": "#v(12pt)", "medskip": "#v(6pt)", "smallskip": "#v(3pt)",
          "quad": "#h(1em)", "qquad": "#h(2em)", "noindent": "", "par": "#parbreak()",
          "newline": "#linebreak()", "linebreak": "#linebreak()", "printindex": "#printindex()",
-         "tableofcontents": "#outline(title: [차례])",
-         "listoffigures": "#outline(title: [그림 차례], target: figure.where(kind: image))",
-         "listoftables": "#outline(title: [표 차례], target: figure.where(kind: table))",
+         "tableofcontents": "#toc()",
+         "listoffigures": "#lof()",
+         "listoftables": "#lot()",
          "asterism": "#asterism"}
 _DROP = {"pagestyle", "thispagestyle", "markboth", "markright", "frontmatter", "mainmatter",
          "backmatter", "centering", "raggedright", "relax", "protect", "indent", "vfill",
@@ -244,8 +244,7 @@ def macro(tok, ctx, before):
     if name in _TEXT:
         return esc(_TEXT[name]) + END
     if name == "today":
-        d = datetime.date.today()
-        return "%d년 %d월 %d일" % (d.year, d.month, d.day)
+        return "#today" + END
     if name == "fancybreak":
         return "#asterism" + END
     if name in _CODE:
@@ -401,7 +400,8 @@ def refcite(prefix, key, ctx):
         return call("eqref", lab(key))
     if "titleref" in tmpl or "nameref" in tmpl:
         return call("tref", lab(key))
-    pre = "그림 " if "figurename" in tmpl else "표 " if "tablename" in tmpl else ""
+    pre = (call("nlabel", qs("figure")) + " " if "figurename" in tmpl
+           else call("nlabel", qs("table")) + " " if "tablename" in tmpl else "")
     return pre + call("nref", lab(key))
 
 
@@ -429,6 +429,8 @@ def inline(text, ctx):
         inner = s[1:-1] if s.startswith("$") else s[2:-2]
         return P(call("m", qs(" ".join(fix_math(inner, ctx).split()))))
     text = code_spans(text, ctx, P)
+    # \verb|...| (구분 문자는 아무 것이나)
+    text = re.sub(r"\\verb\*?([^\w\s*])(.*?)\1", lambda m: P(call("raw", qs(m.group(2)))), text)
     text = nd.INLINE_MATH_RE.sub(math, text)
 
     raw_attrs = {}
@@ -446,6 +448,8 @@ def inline(text, ctx):
     # ksvqt 의 \<n ... >
     text = re.sub(r"\\<(\d?)([^<>]*)>",
                   lambda m: P(call("vqt", qs(m.group(1)), body=inline(m.group(2).strip(), ctx))), text)
+    # TeX 식 따옴표 ``…'' / `…'
+    text = re.sub(r"``(.+?)''", lambda m: "\u201c%s\u201d" % m.group(1), text)
     snapshot = text
     text = ctx.macro_re.sub(lambda m: P(macro(m.group(0), ctx, snapshot[:m.start()])), text)
     text = nd.INLINE_LABEL_RE.sub(lambda m: P("#metadata(none) <%s>" % label_name(m.group(1))), text)
@@ -913,8 +917,11 @@ def convert(body, ctx, src):
         head.append("#titleblock(%s)" % title_args(ctx))
     toc = ctx.meta.get("tocloft")
     if isinstance(toc, dict) and toc.get("toc"):
-        head.append("#outline(title: [차례])")
-    return "\n\n".join(head + [main]) + "\n"
+        head.append("#toc()")
+    tail = []
+    if ctx.meta.get("bibliography") or re.search(r"\\begin\{thebibliography\}|\[@[^\]]+\]", body):
+        tail.append("// 문헌 인용과 참고문헌 목록은 아직 구현되지 않았습니다(ndhmd2typst %s)." % __version__)
+    return "\n\n".join(head + [main] + tail) + "\n"
 
 
 def load_cfg(meta, src, cli_config):
@@ -934,6 +941,25 @@ def load_cfg(meta, src, cli_config):
     return cfg
 
 
+def detect_lang(meta, body):
+    """문서 언어를 "ko" 나 "en" 으로 고른다. lang: 메타 > babel 옵션 > 한글 글자의 비율."""
+    v = str(meta.get("lang") or meta.get("language") or "").lower()
+    if v[:2] in ("ko", "en"):
+        return v[:2]
+    pre = str(meta.get("preamble") or "")
+    m = re.search(r"\\usepackage\s*\[([^\]]*)\]\s*\{babel\}", pre)
+    if m:
+        opts = m.group(1).lower()
+        if re.search(r"english|american|british|usenglish|ukenglish", opts):
+            return "en"
+        if "korean" in opts:
+            return "ko"
+    text = re.sub(r"```.*?```", "", body, flags=re.S)
+    hangul = len(re.findall("[가-힣]", text))
+    latin = len(re.findall("[A-Za-z]", text))
+    return "ko" if hangul * 20 > latin else "en"
+
+
 STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기가 덮어쓰지 않는다.
 // ndhmd.typ 의 함수를 같은 이름으로 다시 정의하면 이쪽이 이긴다.
 #import "ndhmd.typ": *
@@ -942,7 +968,9 @@ STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기�
   show: ndhmd-doc.with(
     paper: "a4",
     size: 10pt,
-    linestretch: 1.3,    // 구미어 문서는 1.0 안팎
+    lang: "%s",          // "ko" | "en" — 요약/Abstract, 그림/Figure, 날짜 표기가 바뀐다
+    first-indent: %s,   // ko: true(제목 뒤 첫 문단도 들여씀), en: false(이어지는 문단만)
+    linestretch: %s,    // 한글 문서는 1.3 안팎, 영어 문서는 1.0
     chapters: %s,
   )
   body
@@ -1002,7 +1030,9 @@ def main(argv=None):
     else:
         style = out.parent / (out.stem + "_style.typ")
         if not style.exists():
-            style.write_text(STYLE_SKELETON % ("true" if top in ("chapter", "part") else "false"),
+            lg = detect_lang(meta, body)
+            style.write_text(STYLE_SKELETON % (lg, "false" if lg == "en" else "true", "1.0" if lg == "en" else "1.3",
+                                               "true" if top in ("chapter", "part") else "false"),
                              encoding="utf-8")
 
     # 그림 파일: 출력 폴더가 원고 폴더와 다르면 함께 옮긴다
