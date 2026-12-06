@@ -169,34 +169,46 @@
 
 // ── 문서 ────────────────────────────────────────────────
 // LaTeX article 의 \maketitle: 제목 \LARGE, 저자·날짜 \large
-#let titleblock(title: none, authors: (), date: none) = align(center, block(below: 2.62em, {
-  set par(first-line-indent: 0em, justify: false)
-  if title != none { block(text(1.728em, title)) }
-  for a in authors { block(above: 1.53em, text(1.2em, a)) }
-  if date != none { block(above: 1.14em, text(1.2em, date)) }
-}))
+// 제목 블록: 영어는 LaTeX article(\LARGE, \large), 한글은 oblivoir 모양(\Large, 11pt)
+#let ndhmd-titlesizes = state("ndhmd-titlesizes", (1.728em, 1.2em, 1.53em, 1.14em, 2.62em))
+#let titleblock(title: none, authors: (), date: none) = context {
+  let (ts, ss, a-above, d-above, below) = ndhmd-titlesizes.get()
+  align(center, block(below: below, {
+    set par(first-line-indent: 0em, justify: false)
+    if title != none { block(text(ts, title)) }
+    for a in authors { block(above: a-above, text(ss, a)) }
+    if date != none { block(above: d-above, text(ss, date)) }
+  }))
+}
 
 #let ndhmd-doc(
   paper: "a4",
-  margin: auto,
+  margin: 1in,
   font: ("New Computer Modern", "Noto Serif CJK KR"),
   size: 10pt,
   linestretch: 1.3,     // 행간: oblivoir/kotex 처럼 1.2 × 글자크기 × linestretch
-  indent: 1em,
+  indent: auto,         // auto: ko 1.5em (oblivoir), en 1em
   chapters: false,      // toplevel: chapter 일 때 true
   quote-margin: 2.5em,  // 인용문 좌우 여백: LaTeX 의 quote 처럼 (본문 글자 크기 기준)
-  first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다(한글식), false: 이어지는 문단만(영어식). auto: ko 는 true, en 은 false
+  first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다, false: 이어지는 문단만(LaTeX, oblivoir 모두 이쪽). auto: false
   lang: "ko",           // "ko" | "en": 요약/Abstract, 그림/Figure, 날짜 표기 따위가 따라 바뀐다
   labels: (:),          // 낱말만 따로 바꿀 때: (abstract: [초록], figure: [Fig.])
-  heading-sizes: (1.44em, 1.2em, 1em),   // LaTeX article 의 \Large \large \normalsize
-  heading-above: (1.02em, 1.17em, 1.17em),  // 앞 줄과의 간격
-  heading-below: (0.76em, 0.64em, 0.64em),  // 뒤 줄과의 간격
+  // auto: en 은 LaTeX article 값, ko 는 oblivoir(article 꼴) 값
+  heading-sizes: auto,   // en (1.44em, 1.2em, 1em), ko (1.2em, 1.1em, 1em)
+  heading-above: auto,   // 앞 줄과의 간격
+  heading-below: auto,   // 뒤 줄과의 간격
   heading-gap: 1em,     // 번호와 제목 사이 (LaTeX 의 \quad)
   body,
 ) = {
   let lb = ndhmd-label-sets.at(lang, default: ndhmd-label-sets.ko) + labels
   ndhmd-labels.update(lb)
-  ndhmd-firstindent.update(if first-indent == auto { lang != "en" } else { first-indent })
+  let en = lang == "en"
+  let heading-sizes = if heading-sizes != auto { heading-sizes } else if en { (1.44em, 1.2em, 1em) } else { (1.2em, 1.1em, 1em) }
+  let heading-above = if heading-above != auto { heading-above } else if en { (1.36em, 1.37em, 1.37em) } else { (2.13em, 1.75em, 1.75em) }
+  let heading-below = if heading-below != auto { heading-below } else if en { (0.76em, 0.64em, 0.64em) } else { (1.06em, 0.99em, 0.99em) }
+  let indent = if indent != auto { indent } else if en { 1em } else { 1.5em }
+  ndhmd-firstindent.update(if first-indent == auto { false } else { first-indent })
+  ndhmd-titlesizes.update(if en { (1.728em, 1.2em, 1.53em, 1.14em, 2.62em) } else { (1.44em, 1.1em, 1.54em, 0.98em, 4.4em) })
   set page(paper: paper, margin: margin, numbering: "1")
   // 줄의 위아래를 1em 으로 고정해 두면 (기준선 간격) = 1em + leading 이 된다
   let gap = (1.2 * linestretch - 1) * 1em
@@ -204,6 +216,7 @@
   set par(justify: true, leading: gap, spacing: gap, first-line-indent: indent,
           justification-limits: (tracking: (min: -0.01em, max: 0.02em)))
   set heading(numbering: "1.1", supplement: none)
+  set outline(indent: if en { auto } else { n => 5pt + 13pt * n })
   show quote.where(block: true): set pad(x: quote-margin)
   set math.equation(supplement: none)
   set figure.caption(separator: lb.caption-sep)
@@ -216,7 +229,7 @@
   show heading: it => {
     let i = calc.min(it.level, 3) - 1
     block(above: heading-above.at(i), below: heading-below.at(i), sticky: true, {
-      set text(size: heading-sizes.at(i), weight: "bold")
+      set text(size: size * (heading-sizes.at(i) / 1em), weight: "bold")   // Typst 기본 제목 크기(1.4em)에 곱해지지 않도록 절대 크기로
       set par(first-line-indent: 0em, justify: false)
       if it.numbering != none { counter(heading).display(it.numbering); h(heading-gap) }
       it.body

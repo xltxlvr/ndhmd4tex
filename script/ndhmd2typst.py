@@ -969,8 +969,8 @@ STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기�
     paper: "a4",
     size: 10pt,
     lang: "%s",          // "ko" | "en" — 요약/Abstract, 그림/Figure, 날짜 표기가 바뀐다
-    first-indent: %s,   // ko: true(제목 뒤 첫 문단도 들여씀), en: false(이어지는 문단만)
-    linestretch: %s,    // 한글 문서는 1.3 안팎, 영어 문서는 1.0
+    first-indent: %s,   // false: 제목 뒤 첫 문단은 들여쓰지 않음(LaTeX, oblivoir 와 같다)
+    linestretch: %s,    // 한글 문서는 1.33 안팎, 영어 문서는 1.0
     chapters: %s,
   )
   body
@@ -1049,7 +1049,7 @@ def main(argv=None):
         style = out.parent / (out.stem + "_style.typ")
         if not style.exists():
             lg = detect_lang(meta, body)
-            style.write_text(STYLE_SKELETON % (lg, "false" if lg == "en" else "true", "1.0" if lg == "en" else "1.3",
+            style.write_text(STYLE_SKELETON % (lg, "false", "1.0" if lg == "en" else "1.33",
                                                "true" if top in ("chapter", "part") else "false"),
                              encoding="utf-8")
 
