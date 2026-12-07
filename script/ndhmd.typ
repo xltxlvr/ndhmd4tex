@@ -197,6 +197,7 @@
   heading-sizes: auto,   // en (1.44em, 1.2em, 1em), ko (1.2em, 1.1em, 1em)
   heading-above: auto,   // 앞 줄과의 간격
   heading-below: auto,   // 뒤 줄과의 간격
+  float-gap: 1.2em,     // 그림·표(float)와 본문 사이: LaTeX 의 \intextsep(12pt) 정도 = 문단 간격 + \medskipamount
   heading-gap: 1em,     // 번호와 제목 사이 (LaTeX 의 \quad)
   body,
 ) = {
@@ -224,6 +225,8 @@
   show figure.where(kind: image): set figure(supplement: lb.figure)
   show figure.where(kind: table): set figure(supplement: lb.table)
   show figure.where(kind: table): set figure.caption(position: top)
+  show figure.where(kind: image): set block(above: float-gap, below: float-gap)
+  show figure.where(kind: table): set block(above: float-gap, below: float-gap)
   show figure.where(kind: "theorem"): set align(left)
   show figure.where(kind: "theorem"): set block(breakable: true)
   show heading: it => {
