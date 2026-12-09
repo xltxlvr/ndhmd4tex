@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.9"
+__version__ = "0.1.10"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -704,6 +704,16 @@ def heading(line, ctx):
     level = len(m.group(1))
     attrs = nd.parse_heading_attrs(m.group(3))
     title = para(m.group(2).strip(), ctx)
+    # toplevel: part 이면 `#` 은 \part, `##` 은 \chapter(= Typst 의 1단계), … 한 단계씩 당겨 옮긴다.
+    if str(ctx.meta.get("toplevel") or "") == "part":
+        if level == 1:
+            out = "#part[%s]" % title
+            if attrs.get("label"):
+                name = label_name(attrs["label"])
+                ctx.labels.add(name)
+                out += " <%s>" % name
+            return out
+        level -= 1
     if attrs.get("unnumbered"):
         out = "#heading(level: %d, numbering: none)[%s]" % (level, title)
     else:

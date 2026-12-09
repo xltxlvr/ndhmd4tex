@@ -10,13 +10,16 @@
   ko: (abstract: [요 약], figure: [그림], table: [표], theorem: [정리], lemma: [보조정리],
        corollary: [따름정리], proof: [증명], contents: [차례], figures: [그림 차례],
        tables: [표 차례], index: [찾아보기], caption-sep: [. ],
+       chapter: n => [제 #n 장], part: n => [제 #n 부],
        date: (y, m, d) => [#y\년 #m\월 #d\일]),
   en: (abstract: [Abstract], figure: [Figure], table: [Table], theorem: [Theorem], lemma: [Lemma],
        corollary: [Corollary], proof: [Proof], contents: [Contents], figures: [List of Figures],
        tables: [List of Tables], index: [Index], caption-sep: [: ],
+       chapter: n => [Chapter #n], part: n => [Part #n],
        date: (y, m, d) => [#(_month-en.at(m - 1)) #d, #y]),
 )
 #let ndhmd-labels = state("ndhmd-labels", ndhmd-label-sets.ko)
+#let ndhmd-chapters = state("ndhmd-chapters", false)   // toplevel: chapter/part 문서(report, book 꼴)
 #let nlabel(key) = context ndhmd-labels.get().at(key)
 #let today = context {
   let d = datetime.today()
@@ -29,7 +32,9 @@
 // ── 수식 ────────────────────────────────────────────────
 #let m(src) = _mi(src)
 #let dm(src) = _mitex(src)
-#let eq(src) = _mitex(src, numbering: "(1)")
+#let eq(src) = _mitex(src, numbering: n => context {
+  if ndhmd-chapters.get() { [(#counter(heading).get().first().#n)] } else { [(#n)] }
+})
 
 // ── 인라인 ──────────────────────────────────────────────
 #let dotemph(body) = {
@@ -46,9 +51,11 @@
   if el.func() == heading {
     if el.numbering == none { el.body } else { numbering(el.numbering, ..counter(heading).at(loc)).trim(".", at: end) }
   } else if el.func() == figure {
-    numbering(el.numbering, ..el.counter.at(loc))
+    let n = el.counter.at(loc).first()
+    if el.kind == "theorem" or ndhmd-chapters.at(loc) { str(counter(heading).at(loc).first()) + "." + str(n) } else { str(n) }
   } else if el.func() == math.equation {
-    numbering("1", ..counter(math.equation).at(loc))
+    let n = counter(math.equation).at(loc).first()
+    if ndhmd-chapters.at(loc) { str(counter(heading).at(loc).first()) + "." + str(n) } else { str(n) }
   } else {
     numbering("1.1", ..counter(heading).at(loc))
   }
@@ -167,6 +174,12 @@
 #let ndhmd-firstindent = state("ndhmd-firstindent", true)
 #let parindent = context if ndhmd-firstindent.get() { h(par.first-line-indent.amount) }
 
+// 부(\part): toplevel: part 에서 `#` 이 이 함수가 된다. 머리글(level 1)이지만 번호는 따로 센다.
+#let part(body) = {
+  counter("ndhmd-part").step()
+  heading(level: 1, numbering: none, supplement: [ndhmd-part], body)
+}
+
 // ── 문서 ────────────────────────────────────────────────
 // LaTeX article 의 \maketitle: 제목 \LARGE, 저자·날짜 \large
 // 제목 블록: 영어는 LaTeX article(\LARGE, \large), 한글은 oblivoir 모양(\Large, 11pt)
@@ -195,6 +208,17 @@
     for a in authors { block(above: a-above, text(ss, a)) }
     if date != none { block(above: d-above, text(ss, date)) }
   }))
+  // report/book 꼴(chapters)은 \maketitle 이 제목 쪽을 따로 만든다
+  if ndhmd-chapters.get() {
+    page(numbering: none, columns: 1, align(center + horizon, {
+      set par(first-line-indent: 0em, justify: false)
+      if title != none { text(1.73em, title) }
+      for a in authors { v(3em); text(1.2em, a) }
+      if date != none { v(1.5em); text(1.2em, date) }
+    }))
+    counter(page).update(1)    // 제목 쪽 다음이 1쪽
+    return
+  }
   // 2단 조판에서는 LaTeX 의 \twocolumn[\maketitle] 처럼 두 단에 걸쳐 맨 위에 놓는다
   if ndhmd-columns.get() > 1 { place(top + center, scope: "parent", float: true, tb) } else { tb }
 }
@@ -206,7 +230,7 @@
   size: 10pt,
   linestretch: 1.3,     // 행간: oblivoir/kotex 처럼 1.2 × 글자크기 × linestretch
   indent: auto,         // auto: ko 1.5em (oblivoir), en 1em
-  chapters: false,      // toplevel: chapter 일 때 true
+  chapters: false,      // toplevel: chapter/part 일 때 true: 장 제목, 장별 번호(그림·표·수식), 제목 쪽
   quote-margin: 2.5em,  // 인용문 좌우 여백: LaTeX 의 quote 처럼 (본문 글자 크기 기준)
   first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다, false: 이어지는 문단만(LaTeX, oblivoir 모두 이쪽). auto: false
   lang: "ko",           // "ko" | "en": 요약/Abstract, 그림/Figure, 날짜 표기 따위가 따라 바뀐다
@@ -231,6 +255,7 @@
   ndhmd-firstindent.update(if first-indent == auto { false } else { first-indent })
   ndhmd-titlesizes.update(if en { (1.728em, 1.2em, 1.53em, 1.14em, 2.62em) } else { (1.44em, 1.1em, 1.54em, 0.98em, 4.4em) })
   ndhmd-columns.update(column-count)
+  ndhmd-chapters.update(chapters)
   ndhmd-colgap.update(column-gap)
   set page(paper: paper, margin: margin, numbering: "1", columns: column-count)
   set columns(gutter: column-gap)
@@ -240,7 +265,8 @@
   set par(justify: true, leading: gap, spacing: gap, first-line-indent: indent,
           justification-limits: (tracking: (min: -0.01em, max: 0.02em)))
   set heading(numbering: "1.1", supplement: none)
-  set outline(indent: if en { auto } else { n => 5pt + 13pt * n })
+  set outline(indent: if chapters { n => (0pt, 1.5em, 3.8em, 7em, 10em).at(n, default: 10em) } else if en { auto } else { n => 5pt + 13pt * n })
+  show outline.entry.where(level: 1): it => if chapters { v(1em, weak: true); strong(it) } else { it }
   show quote.where(block: true): set pad(x: quote-margin)
   set math.equation(supplement: none)
   set figure.caption(separator: lb.caption-sep)
@@ -252,16 +278,43 @@
   show figure.where(kind: table): set block(above: float-gap, below: float-gap)
   show figure.where(kind: "theorem"): set align(left)
   show figure.where(kind: "theorem"): set block(breakable: true)
+  set figure(numbering: if chapters { n => context [#counter(heading).get().first().#n] } else { "1" })
   show heading: it => {
-    let i = calc.min(it.level, 3) - 1
+    if chapters and it.level == 1 {
+      // LaTeX report 의 \chapter: 새 쪽, 위 50pt, "제 N 장"(\huge) 줄 다음 제목(\Huge), 아래 40pt
+      let is-part = it.supplement == [ndhmd-part]
+      pagebreak(weak: true)
+      if not is-part {
+        counter(figure.where(kind: image)).update(0)
+        counter(figure.where(kind: table)).update(0)
+        counter(figure.where(kind: "theorem")).update(0)
+        counter(math.equation).update(0)
+      }
+      set par(first-line-indent: 0em, justify: false)
+      let num = if is-part { context (lb.part)(numbering("I", counter("ndhmd-part").get().first())) }
+                else if it.numbering != none { context (lb.chapter)(counter(heading).get().first()) }
+      if is-part {
+        align(center + horizon, block(width: 100%, {
+          text(size: size * 2.07, weight: "bold", num); v(1.2em); text(size: size * 2.49, weight: "bold", it.body)
+        }))
+        pagebreak(weak: true)
+      } else {
+        block(above: 5em, below: 4em, sticky: true, {
+          if num != none { text(size: size * 2.07, weight: "bold", num); v(1.4em) }
+          text(size: size * 2.49, weight: "bold", it.body)
+        })
+      }
+    } else {
+    let lvl = if chapters { it.level - 1 } else { it.level }
+    let i = calc.max(0, calc.min(lvl, 3) - 1)
     block(above: heading-above.at(i), below: heading-below.at(i), sticky: true, {
       set text(size: size * (heading-sizes.at(i) / 1em), weight: "bold")   // Typst 기본 제목 크기(1.4em)에 곱해지지 않도록 절대 크기로
       set par(first-line-indent: 0em, justify: false)
       if it.numbering != none { counter(heading).display(it.numbering); h(heading-gap) }
       it.body
     })
+    }
   }
-  show heading.where(level: 1): it => { if chapters { pagebreak(weak: true) }; it }
   // 한글에는 기울임 글꼴이 없으므로 한글만 기울여 그린다
   show emph: it => {
     show regex("[가-힣]"): c => box(skew(ax: -12deg, reflow: false, c))
