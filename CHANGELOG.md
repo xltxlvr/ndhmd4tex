@@ -1,5 +1,9 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.31.0 / ndhmd2html 0.10.2
+
+- 각주 꼬리표 `{markonly}`(→ `\footnotemark`)와 `{textonly}`(→ `\footnotetext{본문}`)를 기본 `notes` 에 추가. 본문은 `[^id]: …` 정의(또는 인라인 `^[…]{textonly}`)에서 온다. 각주가 둘 이상이면 양쪽에 같은 `opt=` 번호를 준다. description 의 용어 칸에 `\footnote` 가 있으면 본문이 사라지므로 경고하고 `{markonly}`/`{textonly}` 를 안내한다(출력은 바꾸지 않음). 용어 칸의 중괄호형 `{용어 [^1]{markonly}} ::` 처럼 한 단계의 `{..}` 를 품는 용어도 받는다. ndhmd2html 은 `markonly` 를 보통 각주로, `textonly` 를 빈 것으로 처리해 원고 하나로 된다. 가이드 각주 꼬리표 절.
+
 ## ndhmd4tex 0.30.0
 
 - `dblfloat`: 2단 문서에서 양쪽 단을 가로지르는 `figure*`/`table*`. `:::{table dblfloat …}`, `:::{figure dblfloat …}`, `![캡션](x.png){dblfloat}` 에서 단독 키(또는 `dblfloat=true`)로 쓰고, `dblfloat=false` 면 끈다. `:::{figure* …}` 처럼 이름 뒤에 `*` 를 붙여도 같다. `place` 를 안 주면 `htbp` 대신 `tbp`. 대상 환경은 `dblfloat_envs`(기본 figure, table); 템플릿이 `\begin{이름}` 을 담지 않거나 목록에 없는 환경, `wrap` 그림, 띄우지 않는 그림에서는 경고하고 무시한다. 이전에는 `![…]{dblfloat}` 가 `\includegraphics[dblfloat]` 로 새어 컴파일이 깨졌고 `:::{figure*}` 의 `*` 는 조용히 사라졌다. ndhmd2html 은 이 속성을 무시한다. 가이드 17.1절 `table` 속성 설명.

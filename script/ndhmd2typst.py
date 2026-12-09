@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -293,6 +293,16 @@ def code_spans(text, ctx, P):
 
 def note(body, tag, ctx):
     tag = (tag or "").strip()
+    spec = nd._parse_note_tag(tag, ctx.cfg) if tag and hasattr(nd, "_parse_note_tag") else None
+    if isinstance(spec, dict):
+        tag = spec["kind"]
+    # markonly/textonly 는 LaTeX 의 \footnotemark/\footnotetext 짝이다(상자 안 용어 칸 따위에서 본문이 사라지는 문제 때문).
+    # Typst 의 footnote 는 어디서나 본문이 살아 있으므로 markonly 한 곳에서 번호와 본문을 함께 내고,
+    # textonly 는 낼 것이 없다 — 본문은 처리하지도 않는다(색인·라벨 같은 부작용이 겹치지 않게).
+    if tag == "textonly":
+        return ""
+    if tag == "markonly":
+        tag = ""
     if isinstance(body, nd.BlockNote):
         inner = blocks(str(body).split("\n"), ctx)
     else:

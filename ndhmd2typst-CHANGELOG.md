@@ -1,5 +1,8 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.9 (2026-12-09)
+- 각주 `{markonly}`/`{textonly}` 짝: `markonly` 자리에서 번호와 본문을 함께 내고 `textonly` 는 낼 것이 없다(중복 방지). ndhmd4tex 0.31.0 이상(설명 목록 용어 칸의 `{..}` 도 이 판이 받는다).
+
 ## 0.1.8 (2026-12-09)
 - `dblfloat`: `{dblfloat}`, `:::{figure* …}`, `:::{table* …}` 를 2단 문서에서 두 단에 걸치는 float 로 옮긴다(`#dblfloat[…]`). ndhmd4tex 0.30.0 이상 필요. 1단 문서에서는 평범한 float.
 - 시험: `dblfloat-result/`.

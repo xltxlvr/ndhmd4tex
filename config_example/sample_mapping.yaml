@@ -723,7 +723,7 @@ showexam:
 
 # ── 각주의 종류 ────────────────────────────────────────────────────
 # 본문에서 ^[...]{A}, [^id]{B}, {A, opt=3}, {sym}, {sym=3} 꼴로 고른다.
-# 기본 등록분(default, side, page, sidepar, sidebar, verb)에 더해진다.
+# 기본 등록분(default, side, page, sidepar, sidebar, verb, markonly, textonly)에 더해진다.
 # 템플릿: %(text)s = 본문, %(opt)s = 번호 지정 옵션([3] 또는 빈 문자열).
 # \footnoteA 는 프리앰블에 \newfootnoteseries{A} 가 있어야 한다.
 #notes:

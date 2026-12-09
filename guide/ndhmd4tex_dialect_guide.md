@@ -3326,7 +3326,7 @@ mapping의 `notes`에 종류를 등록하고, 본문의 각주 바로 뒤에 `{�
 고른다.
 
 ```yaml
-notes:                       # 기본 등록분(default, side, page, sidepar, sidebar, verb)에 더해진다
+notes:                       # 기본 등록분(default, side, page, sidepar, sidebar, verb, markonly, textonly)에 더해진다
   A: '\footnoteA%(opt)s{%(text)s}'
   B: '\footnoteB%(opt)s{%(text)s}'
   default: '\footnoteA%(opt)s{%(text)s}'   # 꼬리표 없는 각주의 종류를 바꾸려면
@@ -3340,10 +3340,21 @@ notes:                       # 기본 등록분(default, side, page, sidepar, si
 |---|---|
 | `{A}` | `notes`에 등록한 이름. 인라인 `^[…]`와 참조 `[^id]` 둘 다 받는다 |
 | `{A, opt=3}` | 번호 지정: `\footnoteA[3]{…}` (`opt="[3]"`도 된다) |
+| `{markonly}` | 표지만: `\footnotemark` (본문은 내지 않는다) |
+| `{textonly}` | 본문만: `\footnotetext{…}`. 본문은 정의 `[^id]: …` 에서 온다 |
 | `{sym}` | `\fnsymbol` 기호 각주(`*`, `†`, `‡`…). 번호는 문서 안 등장 순서대로 1, 2, 3… |
 | `{sym=3}` | 기호 번호를 직접 지정(이후 자동 번호는 4부터 이어짐). `{sym=1}`로 다시 시작 |
 | `{A, sym}` | 종류와 함께: `\footnoteA` 계열에 같은 방식 |
 
+- **용어 칸의 각주.** description 의 `{용어} ::` 칸은 상자 안에 조판되므로
+  `\footnote` 의 본문이 사라진다(번호만 남고 컴파일은 조용히 된다). 변환기는
+  경고만 하고 출력은 바꾸지 않는다. 용어 칸에는 `[^1]{markonly}` 를, 목록이
+  끝난 자리에 같은 `[^1]{textonly}` 만 한 줄로 두면 `\footnotemark` +
+  `\footnotetext` 로 나간다(본문은 `[^1]: …` 정의에서 온다). 인라인 `^[…]{textonly}`
+  도 같다. 한 목록에 각주가 둘 이상이면 표지가 번호를 먼저 올려 버리므로
+  **양쪽에 같은 번호를 직접 준다**: `[^a]{markonly, opt=2}` … `[^a]{textonly, opt=2}`.
+  `\caption`·`\section` 같은 움직이는 인자와 tabular·tcolorbox 안은 다루지 않는다.
+  ndhmd2html 은 `markonly` 를 보통 각주로, `textonly` 를 빈 것으로 처리하므로 원고 하나로 된다.
 - 템플릿에는 `%(text)s`(본문)와 `%(opt)s`(`[3]` 또는 빈 문자열)를 쓴다.
   예전 꼴 `%s` 하나만 써도 된다.
 - **`sym`은 일반 번호 카운터를 건드리지 않는다.** 내부적으로

@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.30.0"
+__version__ = "0.31.0"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -509,6 +509,11 @@ DEFAULT_CONFIG = {
         "sidepar": r"\sidepar{%(text)s}",
         "sidebar": r"\sidebar{%(text)s}",
         "verb": r"\verbfootnote%(opt)s{%(text)s}",
+        # description 의 용어 칸처럼 \footnote 가 본문을 잃는 자리(상자 안)에 쓴다.
+        # 용어 칸에는 [^x]{markonly}, 목록 뒤에는 같은 [^x]{textonly}. 각주가 둘 이상이면
+        # 번호를 직접 준다: [^a]{textonly, opt=1}.
+        "markonly": r"\footnotemark%(opt)s",
+        "textonly": r"\footnotetext%(opt)s{%(text)s}",
     },
     # 행 머리(들여쓰기 없이 정확히 첫 칸)에 // 로 시작하는 줄은 LaTeX
     # 사용자에게 익숙한 "라인 코멘트"로 통째로 지운다. 기본은 꺼져 있다
@@ -4343,7 +4348,9 @@ def render_note(text_, tag_raw, cfg, pr, process):
                   file=sys.stderr)
     entry = (cfg.get("notes") or {}).get(spec["kind"]) or r"\footnote%(opt)s{%(text)s}"
     tmpl = entry.get("template", r"\footnote%(opt)s{%(text)s}") if isinstance(entry, dict) else str(entry)
-    inner = process(text_)
+    # 본문을 쓰지 않는 종류(markonly)는 본문을 처리하지 않는다 — 처리하면 색인·라벨 같은
+    # 부작용이 textonly 쪽과 겹쳐 두 번 일어난다.
+    inner = process(text_) if "%(text)s" in tmpl or "%(" not in tmpl else ""
     opt = spec["opt"] or ""
     if spec["sym"]:
         if spec["symval"] is not None:
@@ -4362,6 +4369,8 @@ def render_note(text_, tag_raw, cfg, pr, process):
     if spec["sym"]:
         m = re.match(r"\\([A-Za-z]+)", tmpl)
         ctr = m.group(1) if m else "footnote"
+        if ctr in ("footnotemark", "footnotetext"):
+            ctr = "footnote"
         out = r"{\renewcommand{\the%s}{\fnsymbol{%s}}%s}" % (ctr, ctr, out)
     return out, leftover
 
@@ -5145,10 +5154,12 @@ def _mask_inline_code(line):
 #   1) 줄 첫머리(들여쓰기 제외)가 {..} 로 시작할 것
 #   2) :: 뒤에 공백이나 탭이 **두 개 이상** 있을 것
 # 산문이 우연히 이 꼴이 될 일은 사실상 없다. 덤으로 용어에 무엇이든 넣을 수
-# 있다 — 공백, 콜론, {} 를 뺀 아무 문자나.
+# 있다 — 공백, 콜론, 한 단계의 {..} 까지.
 #
 # 설명이 빈 {용어} :: 도 허용한다(세 번째 그룹이 None 이 된다).
-DESC_BRACE_RE = re.compile(r"^(\s*)\{([^{}]+)\}[ \t]*::(?:[ \t]{2,}(.*?))?[ \t]*$")
+# 용어 안에는 한 단계의 {..} 도 올 수 있다 — [^x]{markonly} 같은 각주 꼬리표나 \textbf{x}.
+DESC_BRACE_RE = re.compile(
+    r"^(\s*)\{((?:[^{}]|\{[^{}]*\})+)\}[ \t]*::(?:[ \t]{2,}(.*?))?[ \t]*$")
 
 
 def desc_match(line, cfg=None):
@@ -5954,6 +5965,11 @@ def render_list(lines, cfg, pr):
             # 죽었다. 라벨 없는 \item으로 떨어뜨려 최소한 조판은 되게 한다.
             if env == "description" and term is not None:
                 term_tex = process_inline(term, cfg, pr)
+                if re.search(r"\\footnote\s*[\[{]", pr.restore(term_tex)):
+                    print("경고: description 의 용어 칸에 각주가 있습니다 — 용어는 상자 안에 조판되므로 "
+                          "\\footnote 의 본문이 사라집니다(번호만 남음). 용어 칸에는 [^x]{markonly}, "
+                          "목록 뒤에는 [^x]{textonly} 를 쓰세요: " + term.strip()[:40],
+                          file=sys.stderr)
                 content_tex = process_inline(full_content, cfg, pr)
                 out.append(rf"\item[{term_tex}] {content_tex}")
             else:

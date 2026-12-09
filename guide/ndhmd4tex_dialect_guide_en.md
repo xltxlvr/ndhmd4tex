@@ -3553,7 +3553,7 @@ critical edition — register them under `notes` in the mapping and pick one wit
 a `{name}` tag right after the note.
 
 ```yaml
-notes:                       # added to the built-ins (default, side, page, sidepar, sidebar, verb)
+notes:                       # added to the built-ins (default, side, page, sidepar, sidebar, verb, markonly, textonly)
   A: '\footnoteA%(opt)s{%(text)s}'
   B: '\footnoteB%(opt)s{%(text)s}'
   default: '\footnoteA%(opt)s{%(text)s}'   # to change the kind of an untagged note
@@ -3567,10 +3567,23 @@ A variant reading.^[Witness 1 has 仁.]{A} And …[^k1]{B}
 |---|---|
 | `{A}` | a name registered in `notes`; accepted after both `^[…]` and `[^id]` |
 | `{A, opt=3}` | explicit number: `\footnoteA[3]{…}` (`opt="[3]"` also works) |
+| `{markonly}` | mark only: `\footnotemark` (no text emitted) |
+| `{textonly}` | text only: `\footnotetext{…}`; the text comes from the definition `[^id]: …` |
 | `{sym}` | `\fnsymbol` symbol note (`*`, `†`, `‡`…), numbered 1, 2, 3… in document order |
 | `{sym=3}` | explicit symbol number (automatic numbering continues from 4); `{sym=1}` restarts |
 | `{A, sym}` | combined with a kind, on the `\footnoteA` family |
 
+- **Footnotes in a description term.** The `{term} ::` slot is typeset inside a
+  box, so `\footnote` loses its text there (only the number stays, and it compiles
+  silently). The converter warns and leaves the output unchanged. Put
+  `[^1]{markonly}` in the term and the same `[^1]{textonly}` alone on a line after
+  the list; this emits `\footnotemark` + `\footnotetext` (the text comes from the
+  `[^1]: …` definition; inline `^[…]{textonly}` works too). With several notes in
+  one list the marks advance the counter first, so **give both sides the same
+  number**: `[^a]{markonly, opt=2}` … `[^a]{textonly, opt=2}`. Moving arguments
+  (`\caption`, `\section`), tabular and tcolorbox are not handled.
+  ndhmd2html renders `markonly` as an ordinary footnote and `textonly` as nothing,
+  so one source serves both.
 - Templates may use `%(text)s` (the body) and `%(opt)s` (`[3]` or empty). The
   old single `%s` form still works.
 - **`sym` does not touch the ordinary counter.** It is emitted as

@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.8 (시제품)
+# ndhmd2typst 0.1.9 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -84,7 +84,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - URL 그림 캐시(`_images/`)는 ndhmd4tex 와 같다. 한 번 받아 둔 것은 옵션 없이도 쓴다.
 - `\<4...>` 를 『 』 로 옮긴 것은 임시 대응이다(`vqt` 함수에서 바꾼다).
 
-## 문서 언어와 간격, 2단, multicols, dblfloat (0.1.8)
+## 문서 언어와 간격, 2단, multicols, dblfloat, 각주 짝 (0.1.9)
 
 - `원고_style.typ` 의 `ndhmd-doc.with(lang: "ko" | "en")` 한 줄로 요약/Abstract, 그림/Figure, 표/Table, 정리/Theorem, 증명/Proof, 차례/Contents, 캡션 구분(`. ` / `: `), 날짜 표기(`2026년 12월 7일` / `December 7, 2026`)가 함께 바뀐다. 컴파일 뒤에 이 값만 고쳐도 된다.
 - 낱말 하나만 바꾸려면 `labels: (abstract: [초록], figure: [Fig.])`.
@@ -103,3 +103,4 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - `dblfloat`(LaTeX 의 `figure*`, `table*`): 그림 `![설명](그림){dblfloat}`, 환경 `:::{figure dblfloat …}` 또는 `:::{figure* …}`, 표 `:::{table* …}`. 2단 문서에서는 두 단에 걸쳐 쪽 위에 띄우고(`#dblfloat[…]`), 1단 문서에서는 평범한 float 로 둔다. `dblfloat` 키를 읽으려면 ndhmd4tex 0.30.0 이상이 필요하다(이전 판은 이 키를 무시한다). wrap 그림이나 대체텍스트·캡션이 없는 그림·표에는 쓰이지 않고 경고한다.
 - 아직 없음: 단 사이 세로선(`\columnseprule`).
 - 변경 내역은 `CHANGELOG.md`.
+- 각주 `{markonly}` / `{textonly}`(ndhmd4tex 0.31.0 이상): LaTeX 의 `\footnotemark`/`\footnotetext` 짝이다. Typst 의 footnote 는 설명 목록의 용어 칸 같은 곳에서도 본문이 살아 있으므로, `markonly` 자리에서 번호와 본문을 함께 내고 `textonly` 는 아무것도 내지 않는다(각주가 두 번 나오지 않는다). `{textonly, opt=1}` 처럼 옵션이 붙어도 같다.

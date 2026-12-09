@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.10.1"
+__version__ = "0.10.2"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -742,6 +742,10 @@ def _note(text_, tag_raw, ctx):
         body = ctx.full(ctx.pr.restore(blocks(text_.split("\n"), ctx)).strip())
     else:
         body = ctx.full(ctx.inl(text_))
+    if kind == "textonly":
+        return leftover          # 본문은 markonly 쪽에서 이미 냈다(LaTeX 의 footnotemark/footnotetext 짝)
+    if kind == "markonly":
+        kind = "default"         # HTML 은 표지 자리에서 번호와 본문을 함께 낸다
     if kind in ("sidepar", "sidebar"):
         return '<span class="sidenote note-%s" role="note">%s</span>%s' % (kind, body, leftover)
     ctx.notes.append({"kind": kind, "body": body, "sym": spec["sym"],
