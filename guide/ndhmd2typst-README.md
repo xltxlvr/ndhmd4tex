@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.5 (시제품)
+# ndhmd2typst 0.1.8 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -84,7 +84,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - URL 그림 캐시(`_images/`)는 ndhmd4tex 와 같다. 한 번 받아 둔 것은 옵션 없이도 쓴다.
 - `\<4...>` 를 『 』 로 옮긴 것은 임시 대응이다(`vqt` 함수에서 바꾼다).
 
-## 문서 언어와 간격 (0.1.5)
+## 문서 언어와 간격, 2단, multicols, dblfloat (0.1.8)
 
 - `원고_style.typ` 의 `ndhmd-doc.with(lang: "ko" | "en")` 한 줄로 요약/Abstract, 그림/Figure, 표/Table, 정리/Theorem, 증명/Proof, 차례/Contents, 캡션 구분(`. ` / `: `), 날짜 표기(`2026년 12월 7일` / `December 7, 2026`)가 함께 바뀐다. 컴파일 뒤에 이 값만 고쳐도 된다.
 - 낱말 하나만 바꾸려면 `labels: (abstract: [초록], figure: [Fig.])`.
@@ -98,3 +98,8 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 한국어(`lang: "ko"`)의 기본 모양은 oblivoir(article 꼴)에 맞췄다: 제목 14.4pt, 저자·날짜 11pt, 장·절 제목 12pt/11pt 굵게(번호와 제목 사이 1em), 들여쓰기 1.5em, 제목 뒤 첫 문단은 들여쓰지 않음, 줄 간격 `linestretch: 1.33`(기준선 간격 약 15.9pt), 차례의 들여쓰기. 영어는 LaTeX article 값이다. 여백의 기본값은 모든 언어에서 `1in`.
 - 따로 정할 수 있는 값: `margin`, `indent`, `first-indent`, `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`.
 - 그림·표(float) 위아래 간격 `float-gap`(기본 1.2em ≈ LaTeX 의 \intextsep 12pt, 문단 간격에 \medskipamount 를 더한 값).
+- 2단 조판: `classoption: twocolumn` 이면 `_style.typ` 에 `column-count: 2` 가 적히고, 제목 블록은 두 단에 걸쳐 맨 위에 놓인다(단 간격 `column-gap`, 기본 1em). `\AmS`, `\hologo{plainTeX}` 도 글자로 옮긴다.
+- 문서 중간의 다단: `:::{multicols raw="{2}"}` … `:::` (ndhmd4tex 의 `\begin{multicols}{2}` 와 같은 원고). Typst 의 columns 는 단 높이의 균형을 맞추지 않으므로 한 단 폭으로 잰 높이를 단 수로 나누고 두 줄 여유를 더해 높이로 준다(단 길이가 두 줄 안팎 다를 수 있다). 위아래 간격은 `\multicolsep` 처럼 12pt.
+- `dblfloat`(LaTeX 의 `figure*`, `table*`): 그림 `![설명](그림){dblfloat}`, 환경 `:::{figure dblfloat …}` 또는 `:::{figure* …}`, 표 `:::{table* …}`. 2단 문서에서는 두 단에 걸쳐 쪽 위에 띄우고(`#dblfloat[…]`), 1단 문서에서는 평범한 float 로 둔다. `dblfloat` 키를 읽으려면 ndhmd4tex 0.30.0 이상이 필요하다(이전 판은 이 키를 무시한다). wrap 그림이나 대체텍스트·캡션이 없는 그림·표에는 쓰이지 않고 경고한다.
+- 아직 없음: 단 사이 세로선(`\columnseprule`).
+- 변경 내역은 `CHANGELOG.md`.

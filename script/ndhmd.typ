@@ -171,14 +171,32 @@
 // LaTeX article 의 \maketitle: 제목 \LARGE, 저자·날짜 \large
 // 제목 블록: 영어는 LaTeX article(\LARGE, \large), 한글은 oblivoir 모양(\Large, 11pt)
 #let ndhmd-titlesizes = state("ndhmd-titlesizes", (1.728em, 1.2em, 1.53em, 1.14em, 2.62em))
+#let ndhmd-columns = state("ndhmd-columns", 1)
+#let ndhmd-colgap = state("ndhmd-colgap", 1em)
+// LaTeX 의 figure* / table*: 2단 문서에서는 두 단에 걸쳐 쪽 위에 띄우고, 1단 문서에서는 그냥 둔다.
+#let dblfloat(body) = context if ndhmd-columns.get() > 1 {
+  place(top + center, scope: "parent", float: true, clearance: 1.2em, body)
+} else { body }
+// LaTeX multicol 의 multicols 환경: 문서 중간의 다단.
+// Typst 의 columns 는 단 높이의 균형을 맞추지 않으므로, 한 단 폭으로 쟀을 때의 높이를 단 수로 나눈 값
+// (+ 두 줄 여유)을 높이로 준다. 단 길이는 두 줄 안팎으로 달라질 수 있다.
+#let env-multicols(n, body) = context layout(size => {
+  let g = ndhmd-colgap.get()
+  let w = (size.width - (n - 1) * g) / n
+  let h = measure(block(width: w, body)).height
+  let pitch = text.size + par.leading
+  block(height: h / n + 2 * pitch, width: 100%, above: 1.2em, below: 1.2em, columns(n, gutter: g, body))   // 위아래는 \multicolsep 12pt
+})
 #let titleblock(title: none, authors: (), date: none) = context {
   let (ts, ss, a-above, d-above, below) = ndhmd-titlesizes.get()
-  align(center, block(below: below, {
+  let tb = align(center, block(below: below, {
     set par(first-line-indent: 0em, justify: false)
     if title != none { block(text(ts, title)) }
     for a in authors { block(above: a-above, text(ss, a)) }
     if date != none { block(above: d-above, text(ss, date)) }
   }))
+  // 2단 조판에서는 LaTeX 의 \twocolumn[\maketitle] 처럼 두 단에 걸쳐 맨 위에 놓는다
+  if ndhmd-columns.get() > 1 { place(top + center, scope: "parent", float: true, tb) } else { tb }
 }
 
 #let ndhmd-doc(
@@ -197,6 +215,8 @@
   heading-sizes: auto,   // en (1.44em, 1.2em, 1em), ko (1.2em, 1.1em, 1em)
   heading-above: auto,   // 앞 줄과의 간격
   heading-below: auto,   // 뒤 줄과의 간격
+  column-count: 1,      // 2: 2단 조판
+  column-gap: 1em,      // 단 사이 (LaTeX 의 \columnsep 10pt)
   float-gap: 1.2em,     // 그림·표(float)와 본문 사이: LaTeX 의 \intextsep(12pt) 정도 = 문단 간격 + \medskipamount
   heading-gap: 1em,     // 번호와 제목 사이 (LaTeX 의 \quad)
   body,
@@ -210,7 +230,10 @@
   let indent = if indent != auto { indent } else if en { 1em } else { 1.5em }
   ndhmd-firstindent.update(if first-indent == auto { false } else { first-indent })
   ndhmd-titlesizes.update(if en { (1.728em, 1.2em, 1.53em, 1.14em, 2.62em) } else { (1.44em, 1.1em, 1.54em, 0.98em, 4.4em) })
-  set page(paper: paper, margin: margin, numbering: "1")
+  ndhmd-columns.update(column-count)
+  ndhmd-colgap.update(column-gap)
+  set page(paper: paper, margin: margin, numbering: "1", columns: column-count)
+  set columns(gutter: column-gap)
   // 줄의 위아래를 1em 으로 고정해 두면 (기준선 간격) = 1em + leading 이 된다
   let gap = (1.2 * linestretch - 1) * 1em
   set text(font: font, size: size, lang: lang, top-edge: 0.8em, bottom-edge: -0.2em)

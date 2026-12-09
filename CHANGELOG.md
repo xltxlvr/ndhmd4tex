@@ -1,5 +1,9 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.30.0
+
+- `dblfloat`: 2단 문서에서 양쪽 단을 가로지르는 `figure*`/`table*`. `:::{table dblfloat …}`, `:::{figure dblfloat …}`, `![캡션](x.png){dblfloat}` 에서 단독 키(또는 `dblfloat=true`)로 쓰고, `dblfloat=false` 면 끈다. `:::{figure* …}` 처럼 이름 뒤에 `*` 를 붙여도 같다. `place` 를 안 주면 `htbp` 대신 `tbp`. 대상 환경은 `dblfloat_envs`(기본 figure, table); 템플릿이 `\begin{이름}` 을 담지 않거나 목록에 없는 환경, `wrap` 그림, 띄우지 않는 그림에서는 경고하고 무시한다. 이전에는 `![…]{dblfloat}` 가 `\includegraphics[dblfloat]` 로 새어 컴파일이 깨졌고 `:::{figure*}` 의 `*` 는 조용히 사라졌다. ndhmd2html 은 이 속성을 무시한다. 가이드 17.1절 `table` 속성 설명.
+
 ## ndhmd4tex 0.29.1 / ndhmd2html 0.10.1
 
 - 출력마다 다른 raw 조각을 코드 펜스로도 쓸 수 있다: ```` ```{=typst} ```` ... ```` ``` ````(Pandoc 의 raw 블록 표시). 그 포맷을 받는 출력에서만 통과하고 나머지에서는 통째로 버린다. 인라인 `...`{=포맷} 과 같은 규칙이다. ndhmd4tex 는 `raw_inline_formats`(latex tex raw)를, ndhmd2html 은 html·html5·xhtml 을 받고 latex/tex 는 raw LaTeX 블록과 같게 다룬다. 그냥 ```` ```typst ```` 나 ```` ```html ```` 은 이전처럼 코드를 *보여 주는* 블록이다. 이전에는 ```` ```{=포맷} ```` 줄을 펜스로 알아보지 못해 안의 내용이 본문으로 읽혔다. 가이드 7.1절.

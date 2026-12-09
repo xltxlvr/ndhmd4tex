@@ -3552,6 +3552,26 @@ environments:
 그림은 아래가 조판 관례이기 때문이다. 직접 그린 TikZ 그림처럼 15장의
 `![](...)` 문법으로 표현할 수 없는 것을 감쌀 때 쓴다.
 
+**양쪽 단을 가로지르는 플로트(`figure*`/`table*`).** 2단 문서에서 단 하나가 아니라 쪽
+전체 폭을 쓰는 그림·표는 `dblfloat` 속성을 준다. 단독 키로 쓰면 참이고,
+`dblfloat=false`면 거짓이다. 출력은 `\begin{figure*}`/`\begin{table*}`이다.
+
+```markdown
+:::{table dblfloat caption="넓은 표" label="tab:wide"}
+...
+:::
+
+![캡션](x.png){dblfloat, label=fig:wide}
+```
+
+`:::{figure* caption=...}`처럼 환경 이름 뒤에 `*`를 붙여도 같다. 별표 플로트에서는
+`h`가 의미가 없으므로 `place`를 안 주면 `htbp`가 아니라 `tbp`가 된다(직접 주면 그대로).
+한 단 문서에서는 `figure*`가 보통 `figure`처럼 동작하니 두어도 해가 없다. 대상 환경은
+`dblfloat_envs`(기본 `figure`, `table`)로 정하며, 직접 정의한 환경에 `begin`
+템플릿이 `\begin{이름}`을 담고 있으면 이름을 거기에 더해 쓸 수 있다. `![](...)`에서는
+대체텍스트가 있는 그림에만 쓰이고(없으면 띄우지 않으므로), `wrap` 그림에서는 무시하며
+경고한다. ndhmd2html은 이 속성을 무시한다.
+
 기본값을 끄고 싶으면 빈 값을 명시한다. `:::{table align=""}`이면 `\centering`
 줄이 사라진다.
 

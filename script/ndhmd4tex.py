@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.29.1"
+__version__ = "0.30.0"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -617,6 +617,8 @@ DEFAULT_CONFIG = {
     # 모든 ~ 를 \textasciitilde{}로 바꾸던 예전 동작이 필요하면 mapping.yaml
     # 에서 이 목록에 "~" 를 도로 넣으면 된다 — _ESCAPE_MAP에는 남아 있다.
     "escape_chars": ["\\", "&", "%", "#", "_", "$", "{", "}", "^"],
+    # dblfloat(`figure*`/`table*`)를 받는 환경 이름. 이름 뒤에 *를 붙여 낸다.
+    "dblfloat_envs": ["figure", "table"],
     # SVG 그림을 PDF(또는 PNG)로 바꿔 넣을지. auto = 외부 도구를 찾아 시도,
     # off = 바꾸지 않고 알림만. svg_tools 는 시도할 도구와 그 순서이다.
     "svg": "auto",
@@ -4586,7 +4588,8 @@ def process_inline(text, cfg, pr: Protector):
             while label.startswith("{") and label.endswith("}"):
                 label = label[1:-1].strip()
             
-        place = attrs.pop("place", "htbp")
+        dbl = "dblfloat" in attrs and _is_true(attrs.pop("dblfloat"))
+        place = attrs.pop("place", "tbp" if dbl else "htbp")
         if place:
             place = place.strip()
             while place.startswith("{") and place.endswith("}"):
@@ -4654,6 +4657,8 @@ def process_inline(text, cfg, pr: Protector):
         if href:
             img_cmd = r"\href{%s}{%s}" % (href, img_cmd)
 
+        if wrap and dbl:
+            print("경고: dblfloat 는 wrap 그림에 쓸 수 없어 무시합니다.", file=sys.stderr)
         if wrap:
             # 떠다니는 figure로 감싸지 않는다. wrapstuff 자체가 배치를
             # 맡으므로 place 는 쓰이지 않는다.
@@ -4677,6 +4682,9 @@ def process_inline(text, cfg, pr: Protector):
             return local.protect("\n".join(block))
 
         if dry_caption:
+            if dbl:
+                print("경고: dblfloat 는 띄우는 그림(대체텍스트가 있는 그림)에만 쓰입니다. 무시합니다.",
+                      file=sys.stderr)
             # 띄우지 않고 그 자리에 두면서 캡션만 단다.
             capof = cfg.get("captionof_cmd", "captionof")
             block = [img_cmd,
@@ -4696,7 +4704,8 @@ def process_inline(text, cfg, pr: Protector):
         # 지금은 그 예외가 규칙을 흐릴 뿐이다. 띄우지 않는 그림에 번호를
         # 붙이고 싶으면 caption= 을 쓰면 된다(\captionof 가 번호를 맡는다).
         if has_caption or caption_only_quotes:
-            block = [rf"\begin{{figure}}[{place}]"]
+            fenv = "figure*" if (dbl and _dblfloat_name("figure", cfg)) else "figure"
+            block = [rf"\begin{{{fenv}}}[{place}]"]
             if align:
                 block.append(align)
             block.append(img_cmd)
@@ -4704,9 +4713,12 @@ def process_inline(text, cfg, pr: Protector):
                 block.append(r"\caption{%s}" % process_inline(caption_raw, cfg, pr))
             if label:
                 block.append(r"\label{%s}" % label)
-            block.append(r"\end{figure}")
+            block.append(rf"\end{{{fenv}}}")
             return local.protect("\n".join(block))
 
+        if dbl:
+            print("경고: dblfloat 는 띄우는 그림(대체텍스트가 있는 그림)에만 쓰입니다. 무시합니다.",
+                  file=sys.stderr)
         if label:
             # 캡션이 없는 \label 은 직전 카운터를 가리킨다 — 대개 저자가
             # 원한 것이 아니다. 그래도 적은 대로 내보내되 알려준다.
@@ -5249,7 +5261,25 @@ def parse_attrs(attr_str):
             attrs[m.group(1)] = m.group(2).replace('""', '"')
         else:
             attrs[m.group(3)] = m.group(4)
+    # 값 없는 단독 키. 알려진 것만 받는다(그 밖의 낱말은 값 안의 글자일 수 있다).
+    rest = ATTR_KV_RE.sub(" ", attr_str or "")
+    for k in _BARE_ENV_KEYS:
+        if re.search(r"(?<![\w=])" + k + r"(?![\w=])", rest) and k not in attrs:
+            attrs[k] = "true"
     return attrs
+
+
+_BARE_ENV_KEYS = ("dblfloat",)
+
+
+def _is_true(v):
+    """단독 키(값 None)나 true/yes/on/1 이면 참, false/no/off/0 이면 거짓."""
+    return v is None or str(v).strip().strip("{}\"").lower() not in ("false", "no", "off", "0")
+
+
+def _dblfloat_name(name, cfg):
+    """dblfloat 대상이면 별표 붙은 환경 이름을, 아니면 None."""
+    return name + "*" if name in (cfg.get("dblfloat_envs") or ["figure", "table"]) else None
 
 
 def parse_heading_attrs(attr_str):
@@ -5598,7 +5628,13 @@ def render_environment(lines, cfg, pr):
 def _render_environment(lines, cfg, pr):
     open_m = ENV_OPEN_RE.match(lines[0])
     name, attr_str = open_m.group(1), open_m.group(2)
+    # `:::{figure* caption=...}` 은 `:::{figure dblfloat caption=...}` 과 같다.
+    if attr_str.startswith("*") and _dblfloat_name(name, cfg):
+        attr_str = "dblfloat " + attr_str[1:].lstrip()
     attrs = parse_attrs(attr_str)
+    dbl = "dblfloat" in attrs and _is_true(attrs.pop("dblfloat"))
+    if dbl and "place" not in attrs:
+        attrs["place"] = "tbp"            # 별표 플로트에서는 h 가 의미 없다
     inner_lines = lines[1:-1] if ENV_CLOSE_RE.match(lines[-1]) else lines[1:]
 
     tmpl = cfg["environments"].get(name)
@@ -5691,6 +5727,16 @@ def _render_environment(lines, cfg, pr):
             fmt_ctx)
         begin = begin_tmpl % fmt_ctx
         end = end_tmpl % fmt_ctx
+        if dbl:
+            star = _dblfloat_name(name, cfg)
+            ob, oe = rf"\begin{{{name}}}", rf"\end{{{name}}}"
+            if star and ob in begin and oe in end:
+                begin = begin.replace(ob, rf"\begin{{{star}}}", 1)
+                end = end.replace(oe, rf"\end{{{star}}}", 1)
+            else:
+                print(f"경고: 환경 '{name}'에는 dblfloat 를 적용할 수 없어 무시합니다 "
+                      f"(dblfloat_envs 에 이름을 넣고, 템플릿에 \\begin{{{name}}} 가 있어야 합니다).",
+                      file=sys.stderr)
     except KeyError as e:
         # tmpl["begin"]이 요구하는 속성(예: mapping.yaml에 정의된
         # \begin{tcolorbox}[title={%(title)s}] 처럼)이 :::{...} 쪽에

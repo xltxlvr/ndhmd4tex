@@ -3828,6 +3828,28 @@ content**, following the usual convention of captions above tables and below
 figures. Use it to wrap something that section 15's `![](...)` syntax cannot
 express, such as a hand-written TikZ picture.
 
+**Floats spanning both columns (`figure*`/`table*`).** In a two-column document, a
+figure or table that should take the full page width gets the `dblfloat` attribute. As a
+bare key it is true; `dblfloat=false` is false. The output is
+`\begin{figure*}`/`\begin{table*}`.
+
+```markdown
+:::{table dblfloat caption="Wide table" label="tab:wide"}
+...
+:::
+
+![Caption](x.png){dblfloat, label=fig:wide}
+```
+
+`:::{figure* caption=...}`, with a `*` after the environment name, means the same. In
+starred floats `h` is meaningless, so without `place` the default is `tbp`, not `htbp`
+(an explicit `place` is kept). In a one-column document `figure*` behaves like a plain
+`figure`, so it does no harm. The environments that take it are set by `dblfloat_envs`
+(default `figure`, `table`); an environment you define yourself can be added by name if its
+`begin` template contains `\begin{name}`. In `![](...)` it applies only to a figure with
+alt text (without it the figure is not floated), and is ignored with a warning on `wrap`
+figures. ndhmd2html ignores the attribute.
+
 To switch a default off, give an explicit empty value: `:::{table align=""}`
 drops the `\centering` line.
 

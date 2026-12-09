@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.5"
+__version__ = "0.1.8"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -168,7 +168,7 @@ _WRAP = {"textbf": "strong", "emph": "emph", "textit": "emph", "textsl": "emph",
          "sout": "strike", "textsuperscript": "super", "textsubscript": "sub",
          "dotemph": "dotemph", "footnote": "footnote", "thanks": "footnote"}
 _TEXT = {"LaTeX": "LaTeX", "TeX": "TeX", "XeLaTeX": "XeLaTeX", "LuaLaTeX": "LuaLaTeX",
-         "ldots": "…", "dots": "…", "obldots": "……", "textemdash": "—", "textendash": "–",
+         "AmS": "AmS", "ldots": "…", "dots": "…", "obldots": "……", "textemdash": "—", "textendash": "–",
          "expldash": "—", "textwon": "₩", "texteuro": "€", "textyen": "¥", "textdegree": "°",
          "textcelsius": "℃", "textbackslash": "\\", "S": "§", "copyright": "©"}
 _CODE = {"newpage": "#pagebreak(weak: true)", "clearpage": "#pagebreak(weak: true)",
@@ -243,6 +243,8 @@ def macro(tok, ctx, before):
         return call("raw", qs(args[0]))
     if name in _TEXT:
         return esc(_TEXT[name]) + END
+    if name == "hologo" and args:
+        return esc({"plainTeX": "plain TeX", "LaTeX": "LaTeX", "TeX": "TeX"}.get(args[0], args[0])) + END
     if name == "today":
         return "#today" + END
     if name == "fancybreak":
@@ -337,6 +339,16 @@ def _image_file(path, ctx):
     return found
 
 
+def _dbl(attrs):
+    """dblfloat(단독 키 또는 dblfloat=true)가 켜졌는가. ndhmd4tex 0.30.0 이상이 attrs 에 넣어 준다."""
+    v = attrs.get("dblfloat")
+    return "dblfloat" in attrs and str(v).strip().strip("{}\"").lower() not in ("false", "no", "off", "0")
+
+
+def _dblwrap(out):
+    return "#dblfloat[\n%s\n]" % out.strip()
+
+
 def figure(caption, path, attrs, ctx):
     found = _image_file(path, ctx)
     width, height = _length(attrs.get("width")), _length(attrs.get("height"))
@@ -368,6 +380,11 @@ def figure(caption, path, attrs, ctx):
         out += " <%s>" % name
     else:
         out += END
+    if _dbl(attrs):
+        if "wrap" in attrs or not (alt or cap):
+            ctx.warn("dblfloat 는 대체텍스트가 있는 띄우는 그림에만 쓰입니다. 무시합니다.")
+        else:
+            out = _dblwrap(finish(ctx.pr.restore(out)))
     if "wrap" in attrs:
         spec = _bare(attrs.get("wrapspec")) or "r"      # wrapstuff 의 기본은 오른쪽
         side = spec.split(",")[0].strip()
@@ -726,13 +743,15 @@ def table_wrap(cells_src, ncols, aligns, attrs, ctx):
     cap = attrs.get("caption")
     label = attrs.get("label")
     if not cap and not label:
+        if _dbl(attrs):
+            ctx.warn("dblfloat 는 캡션이나 라벨이 있는 표에만 쓰입니다. 무시합니다.")
         return "#align(center, %s)" % tbl
     out = "#figure(%s%s)" % (tbl, ", caption: [%s]" % para(cap.strip("\"'"), ctx) if cap else "")
     if label:
         name = label_name(label.strip("\"'"))
         ctx.labels.add(name)
         out += " <%s>" % name
-    return out
+    return _dblwrap(out) if _dbl(attrs) else out
 
 
 def pipe_table(lines, ctx):
@@ -771,7 +790,12 @@ def grid_table(b, ctx):
 
 def environment(lines, ctx):
     m = nd.ENV_OPEN_RE.match(lines[0])
-    name, attrs = m.group(1), nd.parse_attrs(m.group(2))
+    name, attr_str = m.group(1), m.group(2)
+    if attr_str.startswith("*") and name in ("figure", "table"):      # :::{figure* …} = :::{figure dblfloat …}
+        attr_str = "dblfloat " + attr_str[1:].lstrip()
+    attrs = nd.parse_attrs(attr_str)
+    if "dblfloat" in attrs and not _dbl(attrs):
+        attrs.pop("dblfloat")
     inner = lines[1:-1] if nd.ENV_CLOSE_RE.match(lines[-1]) else lines[1:]
     tmpl = ctx.cfg["environments"].get(name) or {}
     mode = str(tmpl.get("lines", "")).lower()
@@ -790,8 +814,15 @@ def environment(lines, ctx):
         body = blocks(inner, ctx)
         cap = attrs.get("caption")
         kind = "image" if name == "figure" else "table"
-        return "#figure(kind: %s%s)[\n%s\n]%s" % (
+        out = "#figure(kind: %s%s)[\n%s\n]%s" % (
             kind, ", caption: [%s]" % para(cap, ctx) if cap else "", body, tail)
+        return _dblwrap(out) if _dbl(attrs) else out
+
+    if name in ("multicols", "multicols*"):
+        m = re.match(r"\s*\{\s*(\d+)\s*\}", attrs.get("raw") or "")
+        if not m:
+            ctx.warn("multicols 의 단 수를 raw=\"{2}\" 로 적으십시오. 2단으로 처리합니다.")
+        return "#env-multicols(%d)[\n%s\n]" % (int(m.group(1)) if m else 2, blocks(inner, ctx))
 
     title = attrs.get("title")
     if name == "boxedt" and inner:
@@ -969,7 +1000,7 @@ STYLE_SKELETON = """// 이 원고의 꾸밈. 한 번 만든 뒤에는 변환기�
     paper: "a4",
     size: 10pt,
     lang: "%s",          // "ko" | "en" — 요약/Abstract, 그림/Figure, 날짜 표기가 바뀐다
-    first-indent: %s,   // false: 제목 뒤 첫 문단은 들여쓰지 않음(LaTeX, oblivoir 와 같다)
+%s    first-indent: %s,   // false: 제목 뒤 첫 문단은 들여쓰지 않음(LaTeX, oblivoir 와 같다)
     linestretch: %s,    // 한글 문서는 1.33 안팎, 영어 문서는 1.0
     chapters: %s,
   )
@@ -1049,7 +1080,8 @@ def main(argv=None):
         style = out.parent / (out.stem + "_style.typ")
         if not style.exists():
             lg = detect_lang(meta, body)
-            style.write_text(STYLE_SKELETON % (lg, "false", "1.0" if lg == "en" else "1.33",
+            two = "twocolumn" in str(meta.get("classoption") or meta.get("classoptions") or "")
+            style.write_text(STYLE_SKELETON % (lg, "    column-count: 2,      // 2단 조판 (제목은 두 단에 걸쳐 놓인다)\n" if two else "", "false", "1.0" if lg == "en" else "1.33",
                                                "true" if top in ("chapter", "part") else "false"),
                              encoding="utf-8")
 
