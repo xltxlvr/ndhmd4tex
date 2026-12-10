@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.11"
+__version__ = "0.1.13"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1123,8 +1123,15 @@ def main(argv=None):
         if not style.exists():
             lg = detect_lang(meta, body)
             two = "twocolumn" in str(meta.get("classoption") or meta.get("classoptions") or "")
-            style.write_text(STYLE_SKELETON % (lg, "    column-count: 2,      // 2단 조판 (제목은 두 단에 걸쳐 놓인다)\n" if two else "", "false", "1.0" if lg == "en" else "1.33",
-                                               "true" if top in ("chapter", "part") else "false"),
+            chap = top in ("chapter", "part")
+            opts = str(meta.get("classoption") or meta.get("classoptions") or "")
+            extra = ("    column-count: 2,      // 2단 조판 (제목은 두 단에 걸쳐 놓인다)\n" if two else "")
+            if "twoside" in opts:
+                extra += "    twoside: true,        // 양면: 홀짝 쪽 머리글이 다르고 장은 홀수쪽에서 시작\n"
+            if chap:
+                extra += '    // page-style: "plain",  // 장 문서의 기본은 "headings"(ko: oblivoir hangul 모양, en: LaTeX headings). 쪽 번호만 두려면 "plain"\n'
+            style.write_text(STYLE_SKELETON % (lg, extra, "false", "1.0" if lg == "en" else "1.33",
+                                               "true" if chap else "false"),
                              encoding="utf-8")
 
     # 그림 파일: 출력 폴더가 원고 폴더와 다르면 함께 옮긴다

@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.11 (시제품)
+# ndhmd2typst 0.1.13 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -112,3 +112,13 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 머리말의 `graphicspath: ["./", "figures/"]`(문자열 하나도 가능)를 읽는다. 그림 경로는 원고 폴더 → `graphicspath:` 의 폴더 순으로 찾고, 확장자를 생략하면 png, jpg, jpeg, svg, pdf 순으로 붙여 본다.
 - 찾은 그림은 폴더 구조 그대로 출력 폴더에 복사된다(`figures/a.png` → `<출력>/figures/a.png`).
 - 원고 폴더 밖을 가리키는 절대 경로는 Typst 가 프로젝트 바깥 파일을 읽지 못하므로 경고하고 건너뛴다.
+
+## 쪽 머리글 `page-style` (0.1.13)
+- `_style.typ` 의 `page-style: "headings" | "plain"`. `toplevel: chapter/part` 문서의 기본은 `"headings"`, article 은 `"plain"`(쪽 번호만 꼬리글 가운데). 새로 만드는 장 문서의 `_style.typ` 에는 `"plain"` 으로 되돌리는 주석 줄이 들어간다.
+- `"headings"` 의 모양은 `lang` 에 따른다.
+  - ko: oblivoir 의 `hangul` 쪽 스타일. 홀수쪽(oneside 는 모든 쪽)은 오른쪽 끝에 절 제목(번호 없이, 본문의 0.9배)과 쪽 번호(고딕, 2em 칸), 짝수쪽은 왼쪽 끝에 쪽 번호와 "제 N 장 장 제목". 머리글 선과 꼬리글은 없다.
+  - en: LaTeX 의 `headings`. 홀수쪽은 왼쪽에 `1.1. SECTION TITLE`, 오른쪽 끝에 쪽 번호. 짝수쪽은 왼쪽 끝에 쪽 번호, 오른쪽에 `CHAPTER 1. CHAPTER TITLE`(대문자, 기울임). oneside 는 모든 쪽이 `CHAPTER 1. CHAPTER TITLE`···쪽 번호.
+- 장·부·차례가 시작하는 쪽은 머리글 없이 꼬리글 가운데에 쪽 번호가 놓인다. 번호 없는 장(차례 등)의 표지는 제목만(en 은 대문자).
+- 절 표지는 그 쪽에서 처음 시작하는 절, 없으면 앞에서 가장 가까운 절이다. 장이 시작한 뒤 첫 절 앞의 쪽은 절 표지가 비어 쪽 번호만 나온다.
+- `classoption: twoside` 이면 `twoside: true` 가 적힌다. 양면에서는 홀짝 쪽의 머리글이 서로 다르고, 장·부는 홀수쪽에서 시작하며, 그러려고 끼는 빈 쪽에는 머리글과 꼬리글이 없다. 제목 쪽(`\maketitle`) 뒷면도 비워서 1쪽이 오른쪽에 오게 한다.
+- ko 의 쪽 번호 글꼴은 `pagenum-font`(기본 New Computer Modern Sans → Noto Sans CJK KR). 머리글 위치와 크기는 Typst 기본(`header-ascent`)이고 oblivoir 와 LaTeX 결과에 수치로 맞추지 않았다.

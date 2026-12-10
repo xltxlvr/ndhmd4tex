@@ -19,6 +19,7 @@
        date: (y, m, d) => [#(_month-en.at(m - 1)) #d, #y]),
 )
 #let ndhmd-labels = state("ndhmd-labels", ndhmd-label-sets.ko)
+#let ndhmd-twoside = state("ndhmd-twoside", false)
 #let ndhmd-chapters = state("ndhmd-chapters", false)   // toplevel: chapter/part 문서(report, book 꼴)
 #let nlabel(key) = context ndhmd-labels.get().at(key)
 #let today = context {
@@ -174,6 +175,71 @@
 #let ndhmd-firstindent = state("ndhmd-firstindent", true)
 #let parindent = context if ndhmd-firstindent.get() { h(par.first-line-indent.amount) }
 
+// ── 쪽 스타일 ──────────────────────────────────────────
+// page-style: "headings"(chapters 문서의 기본) | "plain".
+// "headings" 는 언어에 따라 모양이 다르다.
+//   ko: oblivoir 의 hangul 쪽 스타일. 홀수쪽(oneside 는 모든 쪽)은 오른쪽 끝에 [절 제목] + 쪽 번호,
+//       짝수쪽은 왼쪽 끝에 쪽 번호 + [제 N 장 장 제목]. 쪽 번호는 고딕 2em 칸, 머리글 선 없음.
+//   en: LaTeX book 의 headings. 홀수쪽은 [1.1. 절 제목]···쪽 번호, 짝수쪽은 쪽 번호···[CHAPTER 1. 장 제목]
+//       (대문자, 기울임). oneside 는 모든 쪽이 [CHAPTER 1. 장 제목]···쪽 번호.
+// 장(부)·차례가 시작하는 쪽은 plain(머리글 없음, 꼬리글 가운데 쪽 번호).
+// 절 표지는 그 쪽에서 처음 시작하는 절, 없으면 앞에서 가장 가까운 절(장이 바뀌면 비운다).
+// twoside 에서 장은 홀수쪽에서 시작하고, 그러려고 끼는 빈 쪽에는 머리글·꼬리글이 없다.
+#let _chapter-start(pg) = query(heading.where(level: 1)).any(h => h.location().page() == pg)
+#let _pgnum(font, size) = text(font: font, size: size, counter(page).display("1"))
+#let _chapter-mark(hd, lb, en) = {
+  if en {
+    upper(if hd.numbering != none { [#(lb.chapter)(counter(heading).at(hd.location()).first()). #hd.body] } else { hd.body })
+  } else {
+    if hd.numbering != none { (lb.chapter)(counter(heading).at(hd.location()).first()); h(0.5em) }
+    hd.body
+  }
+}
+#let _section-mark(sec, en) = if en {
+  let c = counter(heading).at(sec.location())
+  upper(if sec.numbering != none { [#c.at(0).#c.at(1). #sec.body] } else { sec.body })
+} else { sec.body }
+#let _headings-head(size, twoside, font, en) = context {
+  let pg = here().page()
+  let chs = query(heading.where(level: 1))
+  if chs.any(h => h.location().page() == pg) { return none }
+  let prev = chs.filter(h => h.location().page() < pg)
+  if prev.len() == 0 { return none }
+  let ch = prev.last()
+  let lb = ndhmd-labels.get()
+  let secs = query(heading.where(level: 2))
+  let on = secs.filter(h => h.location().page() == pg)
+  let before = secs.filter(h => h.location().page() < pg and h.location().page() >= ch.location().page())
+  let sec = if on.len() > 0 { on.first() } else if before.len() > 0 { before.last() } else { none }
+  let odd = not twoside or calc.odd(counter(page).get().first())
+  set par(first-line-indent: 0em, justify: false)
+  if en {
+    // LaTeX headings: oneside 는 오른쪽 표지가 장 제목이다
+    let mk = text(style: "oblique", if twoside { if odd { if sec != none { _section-mark(sec, true) } } else { _chapter-mark(ch, lb, true) } } else { _chapter-mark(ch, lb, true) })
+    let pn = counter(page).display("1")
+    if odd { mk; h(1fr); pn } else { pn; h(1fr); mk }
+  } else {
+    let num = box(width: 2em, align(if odd { right } else { left }, _pgnum(font, size)))
+    let small = size * 0.9
+    if odd {
+      align(right, { if sec != none { text(size: small, _section-mark(sec, false)) }; h(0.3em); num })
+    } else {
+      align(left, { num; h(0.3em); text(size: small, _chapter-mark(ch, lb, false)) })
+    }
+  }
+}
+#let _plain-foot(size, font, en) = context {
+  let pg = here().page()
+  if not _chapter-start(pg) { return none }
+  align(center, if en { counter(page).display("1") } else { _pgnum(font, size) })
+}
+// 장 시작: 새 쪽. twoside 이면 홀수쪽에서 시작한다. 사이에 끼는 빈 쪽은 머리글·꼬리글이 없다
+// (set page 는 이 블록 안에서만 듣는다. 장 시작 쪽 자신의 머리글·꼬리글은 _headings-head/_plain-foot 이 정한다).
+#let _chapter-break(twoside) = {
+  set page(header: none, footer: none)
+  pagebreak(weak: true, to: if twoside { "odd" } else { none })
+}
+
 // 부(\part): toplevel: part 에서 `#` 이 이 함수가 된다. 머리글(level 1)이지만 번호는 따로 센다.
 #let part(body) = {
   counter("ndhmd-part").step()
@@ -210,12 +276,14 @@
   }))
   // report/book 꼴(chapters)은 \maketitle 이 제목 쪽을 따로 만든다
   if ndhmd-chapters.get() {
-    page(numbering: none, columns: 1, align(center + horizon, {
+    page(numbering: none, header: none, footer: none, columns: 1, align(center + horizon, {
       set par(first-line-indent: 0em, justify: false)
       if title != none { text(1.73em, title) }
       for a in authors { v(3em); text(1.2em, a) }
       if date != none { v(1.5em); text(1.2em, date) }
     }))
+    // 양면이면 제목 쪽 뒷면은 비워 둔다(1쪽이 오른쪽 쪽이 되도록. pagebreak(to:) 가 실제 쪽 홀짝을 따르므로)
+    if ndhmd-twoside.get() { page(numbering: none, header: none, footer: none, columns: 1, []) }
     counter(page).update(1)    // 제목 쪽 다음이 1쪽
     return
   }
@@ -243,6 +311,9 @@
   column-gap: 1em,      // 단 사이 (LaTeX 의 \columnsep 10pt)
   float-gap: 1.2em,     // 그림·표(float)와 본문 사이: LaTeX 의 \intextsep(12pt) 정도 = 문단 간격 + \medskipamount
   heading-gap: 1em,     // 번호와 제목 사이 (LaTeX 의 \quad)
+  twoside: false,       // true: 양면(홀짝 쪽 머리글이 다르고, 장은 홀수쪽에서 시작)
+  page-style: auto,     // "headings"(ko: oblivoir hangul 모양, en: LaTeX headings) | "plain"(쪽 번호만). auto: chapters 문서는 headings, 그 밖은 plain
+  pagenum-font: ("New Computer Modern Sans", "Noto Sans CJK KR"),   // ko 머리글의 쪽 번호(\sffamily)
   body,
 ) = {
   let lb = ndhmd-label-sets.at(lang, default: ndhmd-label-sets.ko) + labels
@@ -256,8 +327,13 @@
   ndhmd-titlesizes.update(if en { (1.728em, 1.2em, 1.53em, 1.14em, 2.62em) } else { (1.44em, 1.1em, 1.54em, 0.98em, 4.4em) })
   ndhmd-columns.update(column-count)
   ndhmd-chapters.update(chapters)
+  ndhmd-twoside.update(twoside)
   ndhmd-colgap.update(column-gap)
-  set page(paper: paper, margin: margin, numbering: "1", columns: column-count)
+  let page-style = if page-style != auto { page-style } else if chapters { "headings" } else { "plain" }
+  let hangul = page-style == "headings" and chapters
+  set page(paper: paper, margin: margin, numbering: "1", columns: column-count,
+           header: if hangul { _headings-head(size, twoside, pagenum-font, en) } else { auto },
+           footer: if hangul { _plain-foot(size, pagenum-font, en) } else { auto })
   set columns(gutter: column-gap)
   // 줄의 위아래를 1em 으로 고정해 두면 (기준선 간격) = 1em + leading 이 된다
   let gap = (1.2 * linestretch - 1) * 1em
@@ -283,7 +359,7 @@
     if chapters and it.level == 1 {
       // LaTeX report 의 \chapter: 새 쪽, 위 50pt, "제 N 장"(\huge) 줄 다음 제목(\Huge), 아래 40pt
       let is-part = it.supplement == [ndhmd-part]
-      pagebreak(weak: true)
+      _chapter-break(twoside)
       if not is-part {
         counter(figure.where(kind: image)).update(0)
         counter(figure.where(kind: table)).update(0)

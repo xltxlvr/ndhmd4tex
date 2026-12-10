@@ -1,5 +1,15 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.13 (2026-12-11)
+- `page-style` 의 이름을 `"headings" | "plain"` 으로 바꿨다(`"hangul"` 은 없어짐). `chapters` 문서의 기본은 `"headings"`이고 `"plain"`(쪽 번호만)으로 되돌릴 수 있다. `"headings"` 의 모양은 `lang` 이 정한다: ko 는 oblivoir `hangul` 모양, en 은 LaTeX `headings`(홀수쪽 `1.1. SECTION TITLE`···쪽 번호, 짝수쪽 쪽 번호···`CHAPTER 1. CHAPTER TITLE`, 대문자·기울임, oneside 는 모든 쪽이 장 제목).
+- 영어 장 문서의 plain 쪽 번호는 본문 글꼴(고딕 아님).
+- 시험: `headings-result/`(ko/en × oneside/twoside).
+
+## 0.1.12 (2026-12-11)
+- 쪽 머리글 `page-style`: `"hangul"`(oblivoir 의 `hangul` 쪽 스타일)과 `"plain"`. 한글 `toplevel: chapter/part` 문서는 기본이 `hangul`, 그 밖은 `plain`. `hangul`: 홀수쪽(oneside 는 모든 쪽)은 오른쪽 끝에 [절 제목] + 쪽 번호, 짝수쪽은 왼쪽 끝에 쪽 번호 + [제 N 장 장 제목]. 선과 꼬리글은 없고, 장(부)·차례가 시작하는 쪽은 머리글 없이 꼬리글 가운데에 쪽 번호. 절 표지는 그 쪽에서 처음 시작하는 절, 없으면 앞의 가장 가까운 절(장이 바뀌면 비움).
+- `classoption: twoside` 를 읽어 `_style.typ` 에 `twoside: true`. 양면에서는 장이 홀수쪽에서 시작하고(사이에 끼는 빈 쪽에는 머리글·꼬리글 없음), 제목 쪽 뒷면도 비워 1쪽이 오른쪽에 오게 한다.
+- 시험: `headings-result/`.
+
 ## 0.1.11 (2026-12-10)
 - `graphicspath:` 읽기(문자열 하나 또는 목록). 그림은 원고 폴더, 그다음 `graphicspath:` 의 폴더 차례로 찾고, 찾은 파일은 폴더 구조 그대로 출력 폴더로 함께 옮긴다. 원고 폴더 밖의 절대 경로는 Typst 가 읽지 못해 경고하고 건너뛴다.
 
