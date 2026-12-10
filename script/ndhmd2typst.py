@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.10"
+__version__ = "0.1.11"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -138,6 +138,26 @@ def math_block(raw, ctx):
 class Ctx:
     def __init__(self, cfg, meta, base_dir):
         self.cfg, self.meta, self.base_dir = cfg, meta, Path(base_dir)
+        gp = meta.get("graphicspath") or []
+        gp = [gp] if isinstance(gp, str) else list(gp)
+        # 그림을 찾는 폴더(원고 폴더 기준, 앞이 우선): 원고 폴더 자신, 그다음 graphicspath: 의 차례대로
+        self.img_dirs = [""]
+        for g in gp:
+            g = _bare(str(g)).replace("\\", "/")
+            if not g:
+                continue
+            q = Path(g)
+            if q.is_absolute():
+                try:
+                    q = q.resolve().relative_to(self.base_dir.resolve())
+                except ValueError:
+                    print("경고: graphicspath: %s 는 원고 폴더 밖이라 Typst 가 읽지 못해 건너뜁니다." % g,
+                          file=sys.stderr)
+                    continue
+            d = q.as_posix().strip("/")
+            d = "" if d in (".", "") else d
+            if d not in self.img_dirs:
+                self.img_dirs.append(d)
         t = cfg.get("typst") if isinstance(cfg.get("typst"), dict) else {}
         self.user_macros = t.get("macros") or {}
         self.user_envs = t.get("environments") or {}
@@ -342,8 +362,10 @@ def _image_file(path, ctx):
             ctx.warn("URL 그림이 _images/ 에 없어 빈 상자로 둡니다(--fetch-images): %s" % path)
             return None
         return Path(local).relative_to(ctx.base_dir).as_posix()
-    found = next((path + x for x in ("", ".png", ".jpg", ".jpeg", ".svg", ".pdf")
-                  if (ctx.base_dir / (path + x)).is_file()), None)
+    found = next((("%s/%s%s" % (d, path, x) if d else path + x)
+                  for d in ctx.img_dirs
+                  for x in ("", ".png", ".jpg", ".jpeg", ".svg", ".pdf")
+                  if (ctx.base_dir / d / (path + x)).is_file()), None)
     if found is None:
         ctx.warn("그림 파일이 없어 빈 상자로 둡니다: %s" % path)
     return found

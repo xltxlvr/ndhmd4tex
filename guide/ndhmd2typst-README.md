@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.10 (시제품)
+# ndhmd2typst 0.1.11 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -107,3 +107,8 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - `toplevel: chapter`(report/book 꼴): `#` 이 장이 된다. `_style.typ` 에 `chapters: true` 가 적히고, 장 제목은 새 쪽에서 "제 N 장"/"Chapter N"(`\huge`) 줄과 제목(`\Huge`)으로 나온다(위 50pt, 아래 40pt). 절 이하는 한 단계씩 내려 article 의 장·절 값으로 조판한다. 그림·표·수식·정리 번호는 `1.1` 처럼 장 번호가 앞에 붙고 장마다 0 으로 돌아간다. `\maketitle` 은 제목 쪽을 따로 만들고 다음 쪽을 1쪽으로 센다. 차례는 장을 굵게, 절을 1.5em 안쪽으로 둔다.
 - `toplevel: part`: `#` 이 부(`제 I 부`/`Part I`, 쪽 가운데)가 되고 `##` 이 장이다. 부는 차례에 오르지만 장 번호를 세지 않는다.
 - 장·부 제목의 크기와 간격은 `ndhmd.typ` 의 `ndhmd-doc`(show heading) 안에 직접 적혀 있다. 고치려면 `--init-setup` 으로 꺼낸 `ndhmd.typ` 를 손본다.
+
+## 그림 폴더 `graphicspath:` (0.1.11)
+- 머리말의 `graphicspath: ["./", "figures/"]`(문자열 하나도 가능)를 읽는다. 그림 경로는 원고 폴더 → `graphicspath:` 의 폴더 순으로 찾고, 확장자를 생략하면 png, jpg, jpeg, svg, pdf 순으로 붙여 본다.
+- 찾은 그림은 폴더 구조 그대로 출력 폴더에 복사된다(`figures/a.png` → `<출력>/figures/a.png`).
+- 원고 폴더 밖을 가리키는 절대 경로는 Typst 가 프로젝트 바깥 파일을 읽지 못하므로 경고하고 건너뛴다.
