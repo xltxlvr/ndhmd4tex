@@ -58,12 +58,13 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 ## 되는 것
 
 제목·저자·날짜, 목차·그림 차례, 헤딩, 문단과 `||`, 인라인 서식·방점, 각주, 색인(`!` `@` 포함),
-상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용, 코드, 수식(mitex),
-정리류·abstract·boxedt 환경, `{{포함}}`.
+상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
+정리류·abstract·boxedt 환경, `{{포함}}`,
+문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
 
 ## 아직 안 되는 것
 
-- `thebibliography`(`\bibitem` 목록)
+- 원고 안에 손으로 적는 문헌 목록(`:::{thebibliography}` 의 `\bibitem`). 항목을 `.bib` 파일로 옮기면 `bibliography:` 로 쓸 수 있다.
 - raw LaTeX (TikZ, tabular/tblr, `{{tex:..}}`), `external`, `showexam`, Beamer, RTL 설정
 - PDF↔원고 찾기(`--syncinfo`)
 - `align` 의 행별 번호와 둘째 이후 라벨
@@ -93,7 +94,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 제목 블록, abstract, 제목(section 계열)의 크기와 간격은 LaTeX article 클래스에 맞춘 값이다(10pt 기준). `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`(번호와 제목 사이, 기본 1em)으로 바꾼다.
 - `\verb|…|` 는 raw 로, TeX 식 따옴표 ``…'' 는 “…” 로 옮긴다.
 - `first-indent:` (`true`/`false`/`auto`) 는 제목·인용·수식 뒤의 첫 문단을 들여쓸지 정한다. `auto` 는 `lang` 을 따라 ko 는 `true`, en 은 `false`(LaTeX article 처럼 이어지는 문단만 들여씀). 처음 만드는 `_style.typ` 에 `lang` 과 함께 적힌다.
-- `thebibliography` 는 아직 구현되지 않았다(출력 `.typ` 끝에 주석을 남긴다). `bibliography:` 와 `[@key]` 는 아래 "문헌 목록과 인용"을 보라.
+- 문헌 목록은 `.bib` 파일 방식(아래 "문헌 목록과 인용")만 된다. 원고에 직접 적는 `thebibliography` 목록은 아직 안 되고, 출력 `.typ` 끝에 그 사실을 주석으로 남긴다.
 - `--init-setup`: 내장 `ndhmd.typ` 를 현재 폴더에 꺼내고 끝낸다(이미 있으면 덮어쓰지 않고 오류). 변환할 때는 원고 폴더 → 작업 폴더 → 내장본 순서로 `ndhmd.typ` 를 찾아 쓰므로, 꺼낸 것을 고치면 그대로 반영되고 변환기가 덮어쓰지 않는다.
 - 한국어(`lang: "ko"`)의 기본 모양은 oblivoir(article 꼴)에 맞췄다: 제목 14.4pt, 저자·날짜 11pt, 장·절 제목 12pt/11pt 굵게(번호와 제목 사이 1em), 들여쓰기 1.5em, 제목 뒤 첫 문단은 들여쓰지 않음, 줄 간격 `linestretch: 1.33`(기준선 간격 약 15.9pt), 차례의 들여쓰기. 영어는 LaTeX article 값이다. 여백의 기본값은 모든 언어에서 `1in`.
 - 따로 정할 수 있는 값: `margin`, `indent`, `first-indent`, `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`.
