@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.13"
+__version__ = "0.1.17"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -172,6 +172,13 @@ class Ctx:
         self.macro_re = nd.build_macro_re(cfg)
         self.refcite_re = nd.build_refcite_re(cfg)
         self.refcite_raw_re = nd.build_refcite_re(cfg, with_rawopt=True)
+        self.bib = None          # bibliography: 계획(nd.resolve_bibliography)
+        self.bibkeys = set()     # .bib 파일에서 읽은 키
+        self.bibdb = {}          # 키 -> (종류, 필드)
+        self.citedkeys = []      # 인용한 키(처음 나온 차례)
+        self.bibclean = None     # 정리해서 쓸 .bib 의 (파일 이름, 내용)
+        self.cited = False       # [@키] 가 하나라도 있었는가
+        self.bundled = set()     # 변환기가 가진 csl/ 의 CSL 파일 중 쓴 것
 
     def warn(self, msg):
         if msg not in self.warned:
@@ -438,11 +445,49 @@ def link(shown, url, ctx):
     return call("link", target, body=inline(body, ctx))
 
 
-def refcite(prefix, key, ctx):
+_CITE_FORM = {"@": None, "@p:": None, "@t:": "prose", "@a:": "author", "@y:": "year"}
+
+
+def _bib_label(k):
+    return "<%s>" % k if re.fullmatch(r"[\w:.-]+", k) else "label(%s)" % qs(k)
+
+
+def cite(prefix, keys, raw, ctx):
+    """[@키], [@p:키], [@t:키] … 를 Typst 의 cite 로. raw 는 {rawopt="[앞][뒤]"} 의 값."""
+    keys = [k.strip() for k in keys.split(",") if k.strip()]
+    if ctx.bib is None:
+        ctx.warn("bibliography: 가 없어 문헌 인용을 글자 그대로 둡니다: %s" % ", ".join(keys))
+        return esc("[%s]" % ", ".join(keys))
+    ctx.cited = True
+    supp = None
+    if raw:
+        raw = raw.strip().strip("\"'")
+        parts = re.findall(r"\[([^\]]*)\]", raw)
+        if len(parts) >= 2:
+            ctx.warn("인용의 앞말(%s)은 Typst 의 cite 에 자리가 없어 뺍니다. 뒷말만 supplement 로 옮깁니다." % parts[0])
+        supp = (parts[-1] if parts else raw).replace("~", "\u00a0").strip() or None
+    out = []
+    for i, k in enumerate(keys):
+        if ctx.bibkeys and k not in ctx.bibkeys:
+            ctx.warn("문헌 키 '%s' 이(가) .bib 에 없습니다." % k)
+            out.append(esc("[%s?]" % k))
+            continue
+        if k not in ctx.citedkeys:
+            ctx.citedkeys.append(k)
+        args = [_bib_label(k)]
+        form = _CITE_FORM.get(prefix)
+        if form:
+            args.append("form: %s" % qs(form))
+        if supp and i == len(keys) - 1:
+            args.append("supplement: [%s]" % esc(supp))
+        out.append("#cite(%s)%s" % (", ".join(args), END))
+    return "".join(out)
+
+
+def refcite(prefix, key, ctx, raw=None):
     tmpl = str(ctx.cfg["refcite"].get(prefix, ""))
     if prefix.startswith("@"):
-        ctx.warn("문헌 인용은 시제품에서 다루지 않습니다: %s" % key)
-        return esc("[%s]" % key)
+        return cite(prefix, key, raw, ctx)
     if "pageref" in tmpl:
         return call("pref", lab(key))
     if "eqref" in tmpl:
@@ -491,6 +536,8 @@ def inline(text, ctx):
         raw_attrs[key] = m.group(3)
         a, b = m.start(3) - m.start(0), m.end(3) - m.start(0)
         return m.group(0)[:a] + key + m.group(0)[b:]
+    # rawopt 가 붙은 인용은 [앞][뒤] 가 링크 참조처럼 보이므로 맨 먼저 처리한다
+    text = ctx.refcite_raw_re.sub(lambda m: P(refcite(m.group(1), m.group(2), ctx, m.group(3))), text)
     text = nd.FIGURE_RE.sub(stash, text)
     text = nd.FIGURE_REF_RE.sub(stash, text)
 
@@ -531,7 +578,6 @@ def inline(text, ctx):
         return P(link(m.group(1), defn.split()[0], ctx))
     text = nd.LINK_REF_RE.sub(link_ref, text)
     text = nd.LINK_RE.sub(lambda m: P(link(m.group(1), m.group(2), ctx)), text)
-    text = ctx.refcite_raw_re.sub(lambda m: P(refcite(m.group(1), m.group(2), ctx)), text)
     text = nd.INLINE_FOOTNOTE_TAG_RE.sub(lambda m: P(note(m.group(1), m.group(2), ctx)), text)
 
     def footref(m):
@@ -975,9 +1021,278 @@ def title_args(ctx):
     return ", ".join(args)
 
 
+# LaTeX/BibTeX/biblatex 스타일 이름 -> Typst 내장 CSL 스타일
+_BIB_STYLES = {
+    "plain": "ieee", "abbrv": "ieee", "unsrt": "ieee", "ieeetr": "ieee", "ieeetran": "ieee", "numeric": "ieee",
+    "numeric-comp": "ieee", "numeric-verb": "ieee", "plainnat": "chicago-author-date", "abbrvnat": "chicago-author-date",
+    "unsrtnat": "ieee", "alpha": "ndhmd-alpha.csl", "alphabetic": "ndhmd-alpha.csl", "alphabetic-verb": "ndhmd-alpha.csl",
+    "apalike": "apa", "authoryear": "chicago-author-date", "authoryear-comp": "chicago-author-date",
+    "authoryear-ibid": "chicago-author-date", "authortitle": "chicago-author-date", "apa": "apa", "mla": "mla",
+}
+_TYPST_STYLES = set("""alphanumeric american-anthropological-association american-chemical-society american-geophysical-union
+american-institute-of-aeronautics-and-astronautics american-institute-of-physics american-medical-association
+american-meteorological-society american-physics-society american-physiological-society american-political-science-association
+american-psychological-association apa american-society-for-microbiology american-society-of-civil-engineers
+american-society-of-mechanical-engineers american-sociological-association angewandte-chemie annual-reviews
+annual-reviews-author-date associacao-brasileira-de-normas-tecnicas association-for-computing-machinery biomed-central
+bristol-university-press british-medical-journal bmj cell chicago-author-date chicago-notes chicago-fullnotes
+chicago-shortened-notes copernicus cse-citation-sequence-brackets-8th-edition council-of-science-editors cse-name-year
+council-of-science-editors-author-date current-opinion deutsche-gesellschaft-für-psychologie deutsche-sprache elsevier-harvard
+elsevier-vancouver elsevier-with-titles frontiers future-medicine future-science gb-7714-2005-numeric gb-7714-2015-author-date
+gb-7714-2015-note gb-7714-2015-numeric gost-r-705-2008-numeric harvard-cite-them-right institute-of-electrical-and-electronics-engineers
+ieee institute-of-physics-numeric iso-690-author-date iso-690-numeric karger mary-ann-liebert-vancouver
+modern-humanities-research-association-notes modern-humanities-research-association modern-language-association mla
+modern-language-association-8 mla-8 multidisciplinary-digital-publishing-institute nature nlm-citation-sequence vancouver
+nlm-citation-sequence-superscript vancouver-superscript pensoft public-library-of-science plos royal-society-of-chemistry
+sage-vancouver sist02 spie springer-basic springer-basic-author-date springer-fachzeitschriften-medizin-psychologie
+springer-humanities-author-date springer-lecture-notes-in-computer-science springer-mathphys springer-socpsych-author-date
+springer-vancouver taylor-and-francis-chicago-author-date taylor-and-francis-national-library-of-medicine
+the-institution-of-engineering-and-technology the-lancet thieme trends turabian-author-date turabian-fullnote-8""".split())
+
+
+# ── .bib 정리 ────────────────────────────────────────────────
+# Typst 의 BibLaTeX 읽개는 엄격해서 @String 으로 정의하지 않은 약어, @Preamble, 여는 괄호가 맞지 않는 줄 따위에서
+# 파일 전체를 못 읽는다. biber/bibtex 는 이를 견디므로, 원고에서 인용한 항목만 골라 읽기 쉬운 .bib 로 다시 쓴다.
+_BIB_KEEP = {"author", "editor", "translator", "title", "subtitle", "booktitle", "journal", "journaltitle",
+             "year", "date", "month", "volume", "number", "pages", "publisher", "organization", "institution",
+             "school", "address", "location", "edition", "series", "chapter", "note", "url", "doi", "isbn",
+             "issn", "howpublished", "type", "crossref", "eprint", "urldate", "langid", "language",
+             "shorttitle", "titleaddon", "issuetitle", "volumes", "version", "pagetotal", "editora"}
+_BIB_TYPES = {"article", "book", "booklet", "inbook", "incollection", "inproceedings", "manual", "mastersthesis",
+              "misc", "phdthesis", "proceedings", "techreport", "unpublished", "online", "report", "thesis",
+              "collection", "patent", "periodical"}
+_BIB_MONTHS = ("jan feb mar apr may jun jul aug sep oct nov dec").split()
+_BIB_TEX = [  # (패턴, 바꿀 글)
+    (r"\\(?:path|url)\s*\|([^|]*)\|", r"\1"), (r"\\noopsort\s*\{[^{}]*\}", ""), (r"\\unskip", ""), (r"\\-", ""),
+    (r"\\emdash\b\s*(?:\{\})?", "\u2014"), (r"\\endash\b\s*(?:\{\})?", "\u2013"), (r"\\AmSTeX\b\s*(?:\{\})?", "AmSTeX"),
+    (r"\\LaTeX\b\s*(?:\{\})?", "LaTeX"), (r"\\TeX\b\s*(?:\{\})?", "TeX"), (r"\\(?:METAFONT|MF)\b\s*(?:\{\})?", "METAFONT"),
+    (r"\\POSTSCRIPT\b\s*(?:\{\})?", "PostScript"), (r"\\TUB\b\s*(?:\{\})?", "TUGboat"), (r"\\pounds\b\s*(?:\{\})?", "\u00a3"),
+    (r"\\AmSLaTeX\b\s*(?:\{\})?", "AmS-LaTeX"), (r"\\(?:AMSTEX|AmSTeX)\b\s*(?:\{\})?", "AmS-TeX"),
+    (r"\\LAMSTeX\b\s*(?:\{\})?", "LAMS-TeX"), (r"\\WEB\b\s*(?:\{\})?", "WEB"), (r"\\slash\b\s*", "/"),
+    (r"\\/", ""), (r"\$\\bullet\$|\\bullet\b", "\u2022"), (r"\\accent\s*'?\d+\s*(\w)", r"\1"),
+    (r"\\&", "&"), (r"\\\$", "$"), (r"\\%", "%"), (r"\\(?:em|tt|sl|it|bf|sc)\s+", ""), (r"\\hphantom\{[^{}]*\}", ""),
+]
+
+
+def _bib_balanced(t, i):
+    """t[i] == '{' 일 때 짝이 맞는 '}' 의 위치."""
+    depth = 0
+    for j in range(i, len(t)):
+        if t[j] == "{":
+            depth += 1
+        elif t[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return j
+    return len(t) - 1
+
+
+def _bib_value(t, i, strings):
+    """i 에서 시작하는 BibTeX 값(조각을 # 로 이은 것). (글, 다음 위치, 풀리지 않은 약어가 있었는가)."""
+    out, unknown = [], False
+    n = len(t)
+    while i < n:
+        while i < n and t[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        c = t[i]
+        if c == "{":
+            j = _bib_balanced(t, i)
+            out.append(t[i + 1:j])
+            i = j + 1
+        elif c == '"':
+            j, depth = i + 1, 0
+            while j < n and not (t[j] == '"' and depth == 0):
+                depth += (t[j] == "{") - (t[j] == "}")
+                j += 1
+            out.append(t[i + 1:j])
+            i = j + 1
+        else:
+            m = re.match(r"[^\s,#=(){}\"]+", t[i:])
+            if not m:
+                break
+            w = m.group(0)
+            i += len(w)
+            if re.fullmatch(r"\d+", w):
+                out.append(w)
+            elif w.lower() in strings:
+                out.append(strings[w.lower()])
+            elif w.lower() in _BIB_MONTHS:
+                out.append(w.lower())
+            else:
+                unknown = True
+        while i < n and t[i].isspace():
+            i += 1
+        if i < n and t[i] == "#":
+            i += 1
+            continue
+        break
+    return "".join(out), i, unknown
+
+
+def parse_bib(text, db, strings):
+    """BibTeX/BibLaTeX 텍스트를 db[키] = (종류, {필드: 값}) 로 모은다. 약어는 strings 에 쌓는다."""
+    for m in re.finditer(r"(?m)^[ \t]*@(\w+)[ \t\r\n]*([{(])", text):
+        kind = m.group(1).lower()
+        close = "}" if m.group(2) == "{" else ")"
+        i = m.end()
+        if kind in ("comment", "preamble"):
+            continue
+        if kind == "string":
+            mm = re.match(r"\s*([^\s=]+)\s*=", text[i:])
+            if mm:
+                val, _, _ = _bib_value(text, i + mm.end(), strings)
+                strings[mm.group(1).lower()] = re.sub(r"\s+", " ", val)
+            continue
+        mk = re.match(r"\s*([^,\s]+)\s*,", text[i:])
+        if not mk:
+            continue
+        key, i, fields = mk.group(1), i + mk.end(), {}
+        while i < len(text):
+            mf = re.match(r"\s*([\w:.-]+)\s*=", text[i:])
+            if not mf:
+                break
+            name = mf.group(1).lower()
+            val, i, unknown = _bib_value(text, i + mf.end(), strings)
+            if not unknown:
+                fields[name] = re.sub(r"\s+", " ", val).strip()
+            ms = re.match(r"\s*,", text[i:])
+            if ms:
+                i += ms.end()
+        db[key] = (kind, fields)
+
+
+def _bib_clean_text(v, url=False):
+    for pat, rep in _BIB_TEX:
+        v = re.sub(pat, rep, v)
+    if not url:
+        v = v.replace("~", "\u00a0")
+    v = re.sub(r"\\cite\{[^{}]*\}", "", v)
+    v = re.sub(r"\{\s*\}", "", v)
+    return v.strip()
+
+
+def write_bib(db, keys):
+    """인용한 키(와 crossref 로 이어진 것)만 Typst 가 읽을 수 있게 다시 쓴다."""
+    need, todo = [], list(keys)
+    while todo:
+        k = todo.pop(0)
+        if k in need or k not in db:
+            continue
+        need.append(k)
+        x = db[k][1].get("crossref")
+        if x:
+            todo.append(x)
+    out = ["% ndhmd2typst 가 원고에서 인용한 항목만 정리해서 쓴 파일입니다. 고치지 말고 원래 .bib 를 고치십시오."]
+    for k in need:
+        kind, f = db[k]
+        out.append("@%s{%s," % (kind if kind in _BIB_TYPES else "misc", k))
+        if "langid" not in f and "language" not in f:
+            # 항목의 언어: 문서 언어와 다르게 "and"/"vol." 이 한글로 나오지 않도록 항목마다 알려 준다
+            han = re.search("[\uac00-\ud7a3]", " ".join(f.get(x, "") for x in ("author", "title", "journal", "journaltitle", "booktitle")))
+            out.append("  langid = {%s}," % ("korean" if han else "english"))
+        for name, v in f.items():
+            if name not in _BIB_KEEP:
+                continue
+            v = _bib_clean_text(v, url=name in ("url", "doi", "eprint"))
+            if name == "year":
+                m = re.match(r"\d{4}(?!\d)", v)
+                if not m:
+                    continue            # 198? 같은 연도는 BibLaTeX 읽개가 받지 못한다
+                v = m.group(0)
+            elif name == "month":
+                low = v.lower()
+                if low in _BIB_MONTHS:
+                    v = str(_BIB_MONTHS.index(low) + 1)
+                elif not v.isdigit():
+                    continue
+            if v:
+                out.append("  %s = {%s}," % (name, v))
+        out.append("}")
+    return "\n".join(out) + "\n"
+
+
+def find_bundled(name):
+    """변환기에 딸린 CSL 파일을 찾는다: ndhmd4tex 의 공유 리소스 폴더들(하위 폴더까지, 얕은 곳 먼저) → ndhmd2typst.py 옆 csl/."""
+    try:
+        for d in nd.resource_dirs():
+            hit = nd._find_shallowest(d, name)
+            if hit is not None:
+                return Path(hit)
+    except Exception:
+        pass
+    p = _HERE / "csl" / name
+    return p if p.is_file() else None
+
+
+def setup_bibliography(ctx):
+    """bibliography: 를 읽어 계획을 세우고 .bib 의 키를 모은다."""
+    try:
+        plan = nd.resolve_bibliography(ctx.meta)
+    except Exception as e:   # ndhmd4tex 의 경고 출력은 그대로 두고, 읽지 못하면 없는 것으로
+        ctx.warn("bibliography: 를 읽지 못했습니다: %s" % e)
+        plan = None
+    if not plan:
+        return
+    ctx.bib = plan
+    files = [n + ".bib" for n in plan["resources"]]
+    strings = {}
+    for f in files:
+        p = ctx.base_dir / f
+        if p.is_file():
+            parse_bib(p.read_text(encoding="utf-8", errors="replace"), ctx.bibdb, strings)
+        else:
+            ctx.warn("문헌 파일이 없습니다: %s" % f)
+    ctx.bibkeys = set(ctx.bibdb)
+    ctx.bib["files"] = files
+
+
+def bib_call(ctx):
+    plan = ctx.bib
+    style = plan.get("style")
+    if not style:
+        if getattr(ctx, "lang", "en") == "ko":
+            st = qs("ndhmd-numeric.csl")
+            ctx.bundled.add("ndhmd-numeric.csl")
+        else:
+            st = "ieee"
+    elif (ctx.base_dir / style).is_file() or (ctx.base_dir / (style + ".csl")).is_file():
+        st = style if (ctx.base_dir / style).is_file() else style + ".csl"
+        ctx.assets.add(st)
+        st = qs(st)
+    else:
+        key = style.lower()
+        if getattr(ctx, "lang", "en") == "ko" and _BIB_STYLES.get(key) == "ieee":
+            # 한국어 문서에서 ieee 는 저자 사이에 "와/과" 를 넣으므로, 저자를 쉼표로 나열하는 번호 방식을 쓴다
+            st = qs("ndhmd-numeric.csl")
+            ctx.bundled.add("ndhmd-numeric.csl")
+        elif key in _TYPST_STYLES:
+            st = qs(key)
+        elif key in _BIB_STYLES:
+            st = qs(_BIB_STYLES[key])
+            if _BIB_STYLES[key].endswith(".csl"):
+                ctx.bundled.add(_BIB_STYLES[key])      # 변환기에 딸린 CSL 을 출력 폴더로 함께 옮긴다
+            elif _BIB_STYLES[key] != key:
+                ctx.warn("문헌 스타일 %s 는 Typst 의 %s 로 옮깁니다(CSL 이라 세부는 다릅니다). "
+                         "다른 모양은 .csl 파일을 두고 style: 에 적으십시오." % (style, _BIB_STYLES[key]))
+        else:
+            ctx.warn("문헌 스타일 '%s' 을(를) 몰라 ieee 로 둡니다." % style)
+            st = "ieee"
+    if not st.startswith('"'):
+        st = qs(st)
+    ctx.bibclean = ("ndhmd_refs.bib", write_bib(ctx.bibdb, ctx.citedkeys))
+    args = [qs(ctx.bibclean[0]), "style: " + st]
+    if plan.get("title"):
+        args.append("title: [%s]" % esc(plan["title"]))
+    return "#bib(%s)" % ", ".join(args)
+
+
 def convert(body, ctx, src):
     if re.search(r"(?m)^ {0,3}```+[ \t]*showexam", body):
         ctx.warn("showexam 은 아직 지원하지 않습니다(결과 칸이 나오지 않습니다).")
+    setup_bibliography(ctx)
+    ctx.lang = detect_lang(ctx.meta, body)
     body = nd.resolve_includes(body, ctx.base_dir, _RawTex(ctx), self_path=src)
     body = protect_blocks(body, ctx)
     if re.search(r"(?m)^={4,}", body):
@@ -992,8 +1307,10 @@ def convert(body, ctx, src):
     if isinstance(toc, dict) and toc.get("toc"):
         head.append("#toc()")
     tail = []
-    if ctx.meta.get("bibliography") or re.search(r"\\begin\{thebibliography\}|\[@[^\]]+\]", body):
-        tail.append("// 문헌 인용과 참고문헌 목록은 아직 구현되지 않았습니다(ndhmd2typst %s)." % __version__)
+    if re.search(r"\\begin\{thebibliography\}", body):
+        tail.append("// thebibliography(\\bibitem 목록)는 아직 구현되지 않았습니다(ndhmd2typst %s)." % __version__)
+    if ctx.bib is not None and ctx.bib.get("print", True) and ctx.cited:
+        tail.append(bib_call(ctx))
     return "\n\n".join(head + [main] + tail) + "\n"
 
 
@@ -1142,6 +1459,18 @@ def main(argv=None):
         elif s.resolve() != d.resolve():
             d.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(s, d)
+
+    if ctx.bibclean:
+        (out.parent / ctx.bibclean[0]).write_text(ctx.bibclean[1], encoding="utf-8")
+    for f in sorted(ctx.bundled):
+        src_csl = find_bundled(f)
+        if src_csl is None:
+            print("오류: %s 를 찾지 못했습니다. Resources/ 아래(NDHMARKDOWN_RESOURCE_DIRECTORY, ~/ndhmd4tex/resources, "
+                  "프로그램 폴더의 resources/)나 ndhmd2typst.py 옆의 csl/ 에 두십시오." % f, file=sys.stderr)
+            return 1
+        d = out.parent / f
+        if not d.exists() or d.read_bytes() != src_csl.read_bytes():
+            shutil.copyfile(src_csl, d)
 
     head = ["// ndhmd2typst %s 가 %s 에서 만듦. 고치지 말 것." % (__version__, src.name),
             '#import "ndhmd.typ": *'] + list(ctx.stubs.values()) + \

@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.13 (시제품)
+# ndhmd2typst 0.1.17 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -63,7 +63,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 
 ## 아직 안 되는 것
 
-- 문헌 인용과 목록, `thebibliography`
+- `thebibliography`(`\bibitem` 목록)
 - raw LaTeX (TikZ, tabular/tblr, `{{tex:..}}`), `external`, `showexam`, Beamer, RTL 설정
 - PDF↔원고 찾기(`--syncinfo`)
 - `align` 의 행별 번호와 둘째 이후 라벨
@@ -93,7 +93,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 제목 블록, abstract, 제목(section 계열)의 크기와 간격은 LaTeX article 클래스에 맞춘 값이다(10pt 기준). `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`(번호와 제목 사이, 기본 1em)으로 바꾼다.
 - `\verb|…|` 는 raw 로, TeX 식 따옴표 ``…'' 는 “…” 로 옮긴다.
 - `first-indent:` (`true`/`false`/`auto`) 는 제목·인용·수식 뒤의 첫 문단을 들여쓸지 정한다. `auto` 는 `lang` 을 따라 ko 는 `true`, en 은 `false`(LaTeX article 처럼 이어지는 문단만 들여씀). 처음 만드는 `_style.typ` 에 `lang` 과 함께 적힌다.
-- 문헌 인용(`[@key]`)과 `bibliography:`/`thebibliography` 는 아직 구현되지 않았다. 출력 `.typ` 끝에 그 사실을 주석으로 남기고 변환 때 경고한다.
+- `thebibliography` 는 아직 구현되지 않았다(출력 `.typ` 끝에 주석을 남긴다). `bibliography:` 와 `[@key]` 는 아래 "문헌 목록과 인용"을 보라.
 - `--init-setup`: 내장 `ndhmd.typ` 를 현재 폴더에 꺼내고 끝낸다(이미 있으면 덮어쓰지 않고 오류). 변환할 때는 원고 폴더 → 작업 폴더 → 내장본 순서로 `ndhmd.typ` 를 찾아 쓰므로, 꺼낸 것을 고치면 그대로 반영되고 변환기가 덮어쓰지 않는다.
 - 한국어(`lang: "ko"`)의 기본 모양은 oblivoir(article 꼴)에 맞췄다: 제목 14.4pt, 저자·날짜 11pt, 장·절 제목 12pt/11pt 굵게(번호와 제목 사이 1em), 들여쓰기 1.5em, 제목 뒤 첫 문단은 들여쓰지 않음, 줄 간격 `linestretch: 1.33`(기준선 간격 약 15.9pt), 차례의 들여쓰기. 영어는 LaTeX article 값이다. 여백의 기본값은 모든 언어에서 `1in`.
 - 따로 정할 수 있는 값: `margin`, `indent`, `first-indent`, `heading-sizes`, `heading-above`, `heading-below`, `heading-gap`.
@@ -122,3 +122,16 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 절 표지는 그 쪽에서 처음 시작하는 절, 없으면 앞에서 가장 가까운 절이다. 장이 시작한 뒤 첫 절 앞의 쪽은 절 표지가 비어 쪽 번호만 나온다.
 - `classoption: twoside` 이면 `twoside: true` 가 적힌다. 양면에서는 홀짝 쪽의 머리글이 서로 다르고, 장·부는 홀수쪽에서 시작하며, 그러려고 끼는 빈 쪽에는 머리글과 꼬리글이 없다. 제목 쪽(`\maketitle`) 뒷면도 비워서 1쪽이 오른쪽에 오게 한다.
 - ko 의 쪽 번호 글꼴은 `pagenum-font`(기본 New Computer Modern Sans → Noto Sans CJK KR). 머리글 위치와 크기는 Typst 기본(`header-ascent`)이고 oblivoir 와 LaTeX 결과에 수치로 맞추지 않았다.
+
+## 문헌 목록과 인용 (0.1.14)
+- 머리말의 `bibliography:`(`resource:` 의 `.bib` 파일들, `style:`, `title:`, `print:`)를 읽어 Typst 의 `#bibliography` 로 옮긴다. 목록은 문서 끝에, 인용이 하나라도 있을 때만 나온다. `.bib` 는 출력 폴더로 함께 복사된다. 제목은 article 이면 References, 장 문서이면 Bibliography(한글은 참고 문헌), `title:` 로 바꾼다.
+- 인용: `[@키]` → `#cite(<키>)`. `[@키1,키2]` 는 키마다 cite 를 이어 놓는다. `[@t:키]` → 문장 속(`form: "prose"`), `[@a:키]` 저자(`"author"`), `[@y:키]` 연도(`"year"`), `[@p:키]` 괄호(보통 인용). `{rawopt="[앞][뒤]"}` 의 뒷말은 `supplement` 로 옮기고 앞말은 Typst 의 cite 에 자리가 없어 경고하고 뺀다. `.bib` 에 없는 키는 경고하고 `[키?]` 로 둔다. `bibliography:` 가 없으면 인용은 글자 그대로 남는다.
+- 스타일: BibTeX/biblatex 스타일 이름을 Typst 의 CSL 로 옮긴다. `alpha`(`alphabetic`)는 변환기에 딸린 `csl/ndhmd-alpha.csl`([Gre93] 라벨, BibTeX alpha 흉내)로, `plain`, `abbrv`, `unsrt`, `ieeetr`, `numeric` 은 `ieee`, `authoryear`, `plainnat`, `abbrvnat` 은 `chicago-author-date`, `apalike` 는 `apa`. Typst 내장 스타일 이름(`apa`, `nature`, …)과 원고 폴더의 `.csl` 파일 이름도 그대로 쓸 수 있다. 몰라서 `ieee` 로 두는 경우는 경고한다. CSL 이므로 세부 모양은 BibTeX 와 같지 않다.
+- 한계: Typst 의 `alphanumeric` 은 문헌 목록에 쓸 수 없는 스타일이라 `alpha` 에는 쓰지 않았다. `[@a:키]` 가 `ndhmd-alpha.csl` 에서는 저자 뒤에 마침표가 붙는다. `\nocite`, 한국어 문헌(kskoreanbib)의 서식은 다루지 않았다. 아래 "`.bib` 정리와 한국어 문헌"을 보라.
+- 시험: `bibliography-result/`(영문 article 샘플, 스타일 세 가지).
+
+### `.bib` 정리와 한국어 문헌 (0.1.15)
+- Typst 는 BibLaTeX 읽개가 엄격해서 `@String` 으로 정의하지 않은 약어, `@Preamble`, 안 맞는 괄호가 있는 `.bib` 를 통째로 못 읽는다(biber 는 이런 파일도 읽는다). 그래서 변환기는 원고가 인용한 항목(과 `crossref` 로 이어진 항목)만 골라 `ndhmd_refs.bib` 로 다시 써 `#bib` 에 넘긴다. 원래 `.bib` 는 건드리지 않는다. `@String` 약어와 `#` 이음은 풀고, 쓰지 않는 필드(`abstract`, `acknowledgement`, `bibdate` …)는 버리며, `\TeX`, `\LaTeX`, `\emdash`, `\path|…|`, `~` 등은 글자로 바꾼다.
+- 한글이 든 항목에는 `langid = {korean}`, 그 밖에는 `english` 를 붙인다. 한국어 문서에서 번호 방식(`numeric`, `plain`, `unsrt` 등)이거나 `style:` 가 없으면 `ieee` 대신 딸린 `csl/ndhmd-numeric.csl` 을 쓴다: 저자를 "와/과" 없이 쉼표로 나열하고 `저자. 제목. 출처 권(호):쪽, 연도.` 꼴이다. 영어 문서는 `ieee` 그대로.
+- `lang: en+ko`, `keywords = {kobib}` 로 한글 항목과 나머지를 나눠 찍는 것(kskoreanbib)은 흉내 내지 않는다. 한 목록에 인용 차례대로 번호를 매긴다.
+- 딸린 CSL 파일(`csl/*.csl`)은 ndhmd4tex 의 공유 리소스 폴더(`NDHMARKDOWN_RESOURCE_DIRECTORY`, `~/ndhmd4tex/resources`, 프로그램 폴더의 `resources/`; 하위 폴더까지 얕은 곳부터)에서 먼저 찾고, 없으면 `ndhmd2typst.py` 옆의 `csl/` 에서 찾는다. 저장소에서는 `Resources/csl/` 에 두면 된다. 원고 폴더에 같은 이름의 `.csl` 을 두면 그것이 `style:` 에 쓰인다.

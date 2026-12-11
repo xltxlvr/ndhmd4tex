@@ -9,12 +9,12 @@
 #let ndhmd-label-sets = (
   ko: (abstract: [요 약], figure: [그림], table: [표], theorem: [정리], lemma: [보조정리],
        corollary: [따름정리], proof: [증명], contents: [차례], figures: [그림 차례],
-       tables: [표 차례], index: [찾아보기], caption-sep: [. ],
+       tables: [표 차례], index: [찾아보기], bibliography: [참고 문헌], bibliography-chapter: [참고 문헌], caption-sep: [. ],
        chapter: n => [제 #n 장], part: n => [제 #n 부],
        date: (y, m, d) => [#y\년 #m\월 #d\일]),
   en: (abstract: [Abstract], figure: [Figure], table: [Table], theorem: [Theorem], lemma: [Lemma],
        corollary: [Corollary], proof: [Proof], contents: [Contents], figures: [List of Figures],
-       tables: [List of Tables], index: [Index], caption-sep: [: ],
+       tables: [List of Tables], index: [Index], bibliography: [References], bibliography-chapter: [Bibliography], caption-sep: [: ],
        chapter: n => [Chapter #n], part: n => [Part #n],
        date: (y, m, d) => [#(_month-en.at(m - 1)) #d, #y]),
 )
@@ -26,6 +26,8 @@
   let d = datetime.today()
   (ndhmd-labels.get().date)(d.year(), d.month(), d.day())
 }
+// 문헌 목록: LaTeX article 의 \refname(References), report/book 의 \bibname(Bibliography)
+#let bib(sources, style: "ieee", title: auto) = bibliography(sources, style: style, title: if title != auto { title } else { context if ndhmd-chapters.get() { ndhmd-labels.get().bibliography-chapter } else { ndhmd-labels.get().bibliography } })
 #let toc() = context outline(title: ndhmd-labels.get().contents)
 #let lof() = context outline(title: ndhmd-labels.get().figures, target: figure.where(kind: image))
 #let lot() = context outline(title: ndhmd-labels.get().tables, target: figure.where(kind: table))

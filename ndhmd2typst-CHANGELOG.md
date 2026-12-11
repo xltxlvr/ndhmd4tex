@@ -1,5 +1,23 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.17 (2026-12-11)
+- 딸린 CSL(`ndhmd-alpha.csl`, `ndhmd-numeric.csl`)을 찾는 자리: ndhmd4tex 의 공유 리소스 폴더들(`NDHMARKDOWN_RESOURCE_DIRECTORY`, `~/ndhmd4tex/resources`, 프로그램 폴더의 `resources/`, 하위 폴더까지 얕은 곳 먼저) → `ndhmd2typst.py` 옆의 `csl/`. 저장소에서는 `Resources/` 아래에 두는 것을 권한다.
+
+## 0.1.16 (2026-12-11)
+- 한국어 문헌 목록의 "와/과" 없애기: 한국어 문서(`lang: ko`)에서 `numeric`, `plain`, `unsrt` 같은 번호 방식이거나 `style:` 가 없으면 `ieee` 대신 딸린 `csl/ndhmd-numeric.csl` 을 쓴다. 저자를 `and`("와/과") 없이 쉼표로 나열하고, `저자. 제목. 출처 권(호):쪽, 연도.` 꼴로 영어 약어(vol, no, pp) 없이 쓴다. 인용은 `[1]`, 여러 개는 `[1, 2]`.
+- 영어 문서의 `ieee` 는 그대로.
+
+## 0.1.15 (2026-12-11)
+- `.bib` 정리: Typst 의 BibLaTeX 읽개는 `@String` 으로 정의하지 않은 약어(`acknowledgement = ack-nhfb`), `@Preamble`, 괄호가 안 맞는 줄에서 파일 전체를 못 읽는다. 변환기가 `.bib` 를 직접 읽어(`@String` 풀기, `#` 이음, 월 약어, 자주 쓰는 TeX 명령 `\TeX`, `\emdash`, `\path|…|` 따위 바꾸기) 인용한 항목과 `crossref` 로 이어진 항목만 `ndhmd_refs.bib` 로 다시 써서 쓴다. 원래 `.bib` 는 그대로 둔다. 읽지 못하는 연도(`198?`)와 풀 수 없는 약어 필드는 버린다.
+- 한글 항목(저자·제목에 한글)에는 `langid = {korean}`, 그 밖에는 `english` 를 붙인다.
+- `bib()` 에서 `bibliography` 를 `context` 밖으로 꺼냈다(항목이 많은 문서에서 문헌 목록을 못 찾는 오류와 .bib 읽기 오류가 가려지던 문제).
+- 시험: `bibliography-result/ko/`(`bibtest.md`, `sample.bib`, `texbook1.bib`). `texbook1.bib` 의 388개 항목을 모두 인용해도 컴파일된다.
+
+## 0.1.14 (2026-12-11)
+- 문헌: `bibliography:`(resource, style, title, print)와 `[@키]`, `[@t:키]`, `[@a:키]`, `[@y:키]`, `[@p:키]`, `{rawopt="[앞][뒤]"}` 를 Typst 의 `#bibliography`/`#cite` 로 옮긴다. `alpha` 스타일은 딸린 `csl/ndhmd-alpha.csl`, 나머지 BibTeX 스타일은 가까운 내장 CSL 로 옮긴다. `.bib` 에 없는 키는 경고. `thebibliography` 는 아직 미구현.
+- `rawopt` 인용을 링크 참조보다 먼저 처리하도록 순서를 바로잡았다.
+- 시험: `bibliography-result/`.
+
 ## 0.1.13 (2026-12-11)
 - `page-style` 의 이름을 `"headings" | "plain"` 으로 바꿨다(`"hangul"` 은 없어짐). `chapters` 문서의 기본은 `"headings"`이고 `"plain"`(쪽 번호만)으로 되돌릴 수 있다. `"headings"` 의 모양은 `lang` 이 정한다: ko 는 oblivoir `hangul` 모양, en 은 LaTeX `headings`(홀수쪽 `1.1. SECTION TITLE`···쪽 번호, 짝수쪽 쪽 번호···`CHAPTER 1. CHAPTER TITLE`, 대문자·기울임, oneside 는 모든 쪽이 장 제목).
 - 영어 장 문서의 plain 쪽 번호는 본문 글꼴(고딕 아님).
