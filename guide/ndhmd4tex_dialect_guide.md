@@ -1180,6 +1180,15 @@ RTLtypeset:                              # 풀어 쓴 꼴
   `\babelprovide{hebrew}`) 언어 선언과 글꼴 지정을 건너뛴다. `\hebrewfont`를 이미
   정의했으면 그것을 쓴다. 판단은 TeX 쪽 조건문으로 하므로 클래스나 다른 패키지가 부른
   경우에도 맞다. babel을 직접 부를 때는 `bidi=` 옵션을 스스로 줘야 한다.
+- **한국어 이름 복원**(0.31.1). polyglossia 는 `\begin{document}` 에서 주 언어(영어)의
+  caption 을 다시 깔고 RTL 환경이 끝날 때도 되돌리므로, kotex/oblivoir 의
+  `\chaptername`·`\contentsname`·`\tablename` 이 "Chapter"·"Contents"·"Table" 로
+  돌아간다. 한국어 조판기(luatexko 또는 xetexko)가 있고 `konames.tex` 를 찾을 수
+  있으면, 변환기가 프리앰블이 끝난 뒤와 RTL 블록(`:::{hebrew}`, 아랍어는 `Arabic`)이
+  끝날 때마다 `konames.tex` 를 다시 읽게 한다. 한국어 조판기가 없으면 아무 일도 하지 않는다.
+  `konames.tex` 는 공유 리소스 폴더의 `rtl/` 아래(예: `~/ndhmd4tex/resources/rtl/konames.tex`)에
+  두면 변환기가 컴파일 폴더로 복사한다(이미 있거나 TeX 가 찾을 수 있으면 건드리지 않는다).
+  babel 방식에는 아직 적용하지 않는다.
 - `polyglossia`는 XeTeX에서 `bidi` 패키지를 불러온다. `bidi`는 다른 패키지를 많이
   고치므로 늦게 불러야 하고, 그래서 이 줄들을 프리앰블 맨 끝에 둔다. 클래스나 다른
   패키지와 부딪히면 `primitive`로 바꿔 본다 — 낱말·구절 인용에는 그것으로 충분하다.

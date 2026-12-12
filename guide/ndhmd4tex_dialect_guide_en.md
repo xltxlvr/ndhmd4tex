@@ -1257,6 +1257,17 @@ controls inserted by editors (LRM, RLM, …) are removed.
   `\hebrewfont` is kept. The decision is made by TeX conditionals, so it also
   holds when the class or another package did the loading. When you load babel
   yourself, give it the `bidi=` option yourself.
+- **Korean names restored** (0.31.1). polyglossia reinstalls the main language's
+  (English) captions at `\begin{document}` and again when an RTL environment ends,
+  which turns kotex/oblivoir's `\chaptername`, `\contentsname` and `\tablename`
+  back into "Chapter", "Contents" and "Table". If a Korean engine package
+  (luatexko or xetexko) is loaded and `konames.tex` can be found, the converter
+  re-reads `konames.tex` after the preamble and after every RTL block
+  (`:::{hebrew}`; `Arabic` for Arabic). Nothing happens without a Korean engine.
+  Put `konames.tex` under `rtl/` in a shared resource folder (e.g.
+  `~/ndhmd4tex/resources/rtl/konames.tex`) and the converter copies it into the
+  compile folder (an existing copy, or one TeX can already find, is left alone).
+  The babel method is not covered yet.
 - Under XeTeX `polyglossia` loads the `bidi` package, which patches many other
   packages and must be loaded late; that is why these lines go at the very end
   of the preamble. If it clashes with the class or another package, try

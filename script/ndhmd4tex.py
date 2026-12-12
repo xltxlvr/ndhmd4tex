@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.31.0"
+__version__ = "0.31.2"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -7522,6 +7522,23 @@ def rtl_preamble_lines(cfg):
         for lang, script, font in langs:
             out.append(rf"\ifdefined\text{lang}\else\setotherlanguage{{{lang}}}\fi")
             out.append(rf"\ifdefined\{lang}font\else\newfontfamily\{lang}font[Script={script}]{{{font}}}\fi")
+        # polyglossia 는 begin{document} 에서 주 언어(영어)의 caption 을 다시 깔고,
+        # 다른 언어 환경이 끝날 때도 그렇게 되돌린다. 그러면 kotex/oblivoir 가 정한
+        # \chaptername·\contentsname·\tablename 같은 한국어 이름이 "Chapter"·
+        # "Contents"·"Table" 로 돌아간다. 한국어 조판기(luatexko/xetexko)가 있고
+        # konames.tex 가 있으면, 프리앰블이 끝난 뒤와 RTL 블록이 끝날 때마다 다시 읽는다.
+        global _KONAMES_WANTED
+        _KONAMES_WANTED = True
+        out.append(r"\makeatletter")
+        out.append(r"\providecommand\ndhRestoreKoNames{\IfFileExists{konames.tex}"
+                   r"{\IfPackageLoadedTF{luatexko}{\input{konames.tex}}"
+                   r"{\IfPackageLoadedTF{xetexko}{\input{konames.tex}}{}}}{}}")
+        out.append(r"\makeatother")
+        out.append(r"\usepackage{etoolbox}")
+        out.append(r"\AfterEndPreamble{\ndhRestoreKoNames}")
+        for lang, _script, _font in langs:
+            env = _POLYGLOSSIA_ENVNAME.get(lang, lang)
+            out.append(rf"\AfterEndEnvironment{{{env}}}{{\ndhRestoreKoNames}}")
     elif m == "babel":
         out.append(r"\usepackage{iftex}")
         out.append(r"\IfPackageLoadedTF{babel}{}{\ifluatex\usepackage[bidi=basic]{babel}"
@@ -7785,6 +7802,38 @@ KOBIB_FILES = ("kskoreanbib.sty", "korean.lbx")
 def bibliography_uses_kobib(meta, pandoc=False, mmd=False):
     plan = resolve_bibliography(meta, pandoc, mmd)
     return bool(plan and plan["mode"] == "biblatex" and plan["use_kobib"])
+
+
+_KONAMES_WANTED = False
+
+
+def install_konames(out_dir):
+    """RTL(polyglossia) 로 한국어 이름을 되살릴 konames.tex 가 컴파일 폴더에서 보이게 한다.
+
+    공유 리소스 폴더의 rtl/ 아래(예: ~/ndhmd4tex/resources/rtl/konames.tex)에서 찾아
+    컴파일 폴더로 복사한다. 폴더에 이미 있으면 덮어쓰지 않고, TeX 가 이미 찾을 수
+    있어도(kpsewhich) 건드리지 않는다. 못 찾으면 조용히 넘어간다 — 생성된 tex 는
+    \\IfFileExists 로 검사하므로 파일이 없어도 컴파일은 된다(이름 복원만 안 된다).
+    """
+    name = "konames.tex"
+    out_dir = Path(out_dir)
+    if (out_dir / name).exists():
+        return
+    try:
+        r = subprocess.run(["kpsewhich", name], capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            return
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for d in resource_dirs():
+        cand = Path(d) / "rtl" / name
+        if cand.is_file():
+            try:
+                shutil.copyfile(cand, out_dir / name)
+                print(f"알림: {name} 을(를) {out_dir} 에 복사했습니다.", file=sys.stderr)
+            except OSError as e:
+                print(f"경고: {name} 을(를) 복사하지 못했습니다: {e}", file=sys.stderr)
+            return
 
 
 def install_kobib_files(out_dir):
@@ -9566,6 +9615,8 @@ def main():
     if (args.pandoc is None and args.mmd is None and not body_only
             and bibliography_uses_kobib(meta)):
         install_kobib_files(out_path.resolve().parent)
+    if (args.pandoc is None and args.mmd is None and not body_only and _KONAMES_WANTED):
+        install_konames(out_path.resolve().parent)
 
     if args.syncinfo and sync_entries is not None:
         sync_path = out_path.with_suffix(".nmdsync")

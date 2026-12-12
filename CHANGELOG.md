@@ -1,5 +1,13 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.31.2
+
+- `konames.tex` 를 공유 리소스 폴더의 `rtl/` 아래에서 찾아 컴파일 폴더로 복사한다(polyglossia RTL 을 쓸 때만). 이미 있거나 kpsewhich 가 찾으면 건드리지 않고, 못 찾으면 조용히 넘어간다.
+
+## ndhmd4tex 0.31.1
+
+- RTL(polyglossia) 을 쓰면 "제 1 장"·"차례"·"표" 가 "Chapter"·"Contents"·"Table" 로 바뀌던 문제. polyglossia 가 문서 시작과 RTL 환경 끝에서 영어 caption 을 다시 깔기 때문이다. luatexko/xetexko 가 로드돼 있고 `konames.tex` 가 있으면 `\AfterEndPreamble` 과 `\AfterEndEnvironment{언어}` 에서 `konames.tex` 를 다시 읽는다(`\ndhRestoreKoNames`). babel 방식은 미적용.
+
 ## ndhmd4tex 0.31.0 / ndhmd2html 0.10.2
 
 - 각주 꼬리표 `{markonly}`(→ `\footnotemark`)와 `{textonly}`(→ `\footnotetext{본문}`)를 기본 `notes` 에 추가. 본문은 `[^id]: …` 정의(또는 인라인 `^[…]{textonly}`)에서 온다. 각주가 둘 이상이면 양쪽에 같은 `opt=` 번호를 준다. description 의 용어 칸에 `\footnote` 가 있으면 본문이 사라지므로 경고하고 `{markonly}`/`{textonly}` 를 안내한다(출력은 바꾸지 않음). 용어 칸의 중괄호형 `{용어 [^1]{markonly}} ::` 처럼 한 단계의 `{..}` 를 품는 용어도 받는다. ndhmd2html 은 `markonly` 를 보통 각주로, `textonly` 를 빈 것으로 처리해 원고 하나로 된다. 가이드 각주 꼬리표 절.
