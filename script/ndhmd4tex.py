@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.31.2"
+__version__ = "0.31.3"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -246,10 +246,10 @@ DEFAULT_CONFIG = {
     "footnote_envs": ["enumerate", "itemize", "description", "quote", "verse",
                       "minipage", "tikzpicture"],
     "inline": [
-        {"name": "bold_italic", "pattern": r"\*\*\*(.+?)\*\*\*", "template": r"\textbf{\emph{%s}}"},
-        {"name": "bold", "pattern": r"\*\*(.+?)\*\*", "template": r"\textbf{%s}"},
-        {"name": "italic", "pattern": r"\*(.+?)\*", "template": r"\emph{%s}"},
-        {"name": "strike", "pattern": r"~~(.+?)~~", "template": r"\sout{%s}"},
+        {"name": "bold_italic", "pattern": r"\*\*\*(?!\s+\*)(.+?)\*\*\*", "template": r"\textbf{\emph{%s}}"},
+        {"name": "bold", "pattern": r"\*\*(?!\s+\*)(.+?)\*\*", "template": r"\textbf{%s}"},
+        {"name": "italic", "pattern": r"\*(?!\s+\*)(.+?)\*", "template": r"\emph{%s}"},
+        {"name": "strike", "pattern": r"~~(?!\s+~)(.+?)~~", "template": r"\sout{%s}"},
         # _산세_ -> \textsf{..}, __산세 굵게__ -> \textsf{\textbf{..}} (0.27.0).
         # 여는 _ 는 바로 앞이 단어 글자(한글 포함)가 아닐 때만, 닫는 _ 는 바로 뒤가
         # ASCII 영숫자·_ 가 아닐 때만 표지로 본다. snake_case, 파일 이름,
@@ -5050,8 +5050,9 @@ def process_inline(text, cfg, pr: Protector):
 # --------------------------------------------------------------------------
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+\{(.*?)\})?$")
-HR_STAR_RE = re.compile(r"^\*{3,}\s*$")
-HR_DASH_RE = re.compile(r"^-{3,}\s*$")
+# `* * *`·`- - -` 처럼 공백을 끼운 것도 CommonMark 의 주제 구분선이다.
+HR_STAR_RE = re.compile(r"^(?:\*[ \t]*){3,}$")
+HR_DASH_RE = re.compile(r"^(?:-[ \t]*){3,}$")
 ENV_OPEN_RE = re.compile(r"^:::\{([a-zA-Z][\w-]*)\s*(.*)\}\s*$")
 ENV_CLOSE_RE = re.compile(r"^:::\s*$")
 

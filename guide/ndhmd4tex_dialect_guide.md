@@ -2632,6 +2632,7 @@ blockquote_multi_env: quotation
 ---     ← \noindent\rule{\linewidth}{0.5pt} (기본값, mapping.yaml의 hr 로 변경 가능)
 
 ***     ← \bigskip (기본값, mapping.yaml의 asterism 으로 변경 가능)
+* * *   ← 같다(표지를 공백으로 띄운 `- - -` 도 `---` 와 같다)
 ```
 
 한 줄 전체가 `-`만 3개 이상이거나 `*`만 3개 이상이어야 한다.

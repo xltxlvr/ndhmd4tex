@@ -2841,6 +2841,7 @@ blockquote_multi_env: quotation
 ---     ← \noindent\rule{\linewidth}{0.5pt} (default; change via `hr` in mapping.yaml)
 
 ***     ← \bigskip (default; change via `asterism` in mapping.yaml)
+* * *   ← same (a spaced `- - -` equals `---` too)
 ```
 
 The entire line must consist of 3+ `-` characters, or 3+ `*` characters,
