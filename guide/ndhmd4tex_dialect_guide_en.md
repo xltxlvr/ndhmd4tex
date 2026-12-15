@@ -544,7 +544,6 @@ while writing this document.
 | error | A tab in the front matter indentation — the whole header is ignored |
 | error | Broken YAML in the front matter — the whole header is ignored |
 | error | A blank line inside a list item breaking the list |
-| error | Body text glued under a heading with no blank line |
 | error | `::: {name}` — a space between `:::` and `{` |
 | error | An unclosed `:::` block |
 | error | An unclosed code fence |
@@ -1469,8 +1468,9 @@ bibliography:
     anyway, the unnumbered title is simply kept as written.
   - Example: `## Introduction {unnumbered, label=sec:intro}`
   - Example: `# A rather long section title, shortened in the TOC {toc="Short title"}`
-- The entire heading line must match `HEADING_RE`, and a heading must be its
-  own single-line block (separated by blank lines on both sides).
+- The entire heading line must match `HEADING_RE`, and a heading is always its
+  own single-line block. It interrupts a paragraph even with no blank line
+  before or after it (0.31.4).
 
 ---
 
@@ -2715,6 +2715,34 @@ first closing one.
 
 - The braced form is essentially immune to false positives, since prose never accidentally takes that shape, and it lets the term contain spaces or colons — `{C++ std::vector} ::  a dynamic array`. Setting `description_syntax: braces` in `mapping.yaml` accepts only the braced form and **prints a warning** on the older one, so migrating an existing manuscript does not silently turn description lists into paragraphs.
 - **Three conditions** make the older form a description-list item: (1) at least one space precedes the `::`, (2) the `::` is not part of a longer run of colons such as `:::`, and (3) the term is not empty. So `std::vector`, `12::30` and `:::{name}` are left alone. A `::` inside an inline code span is skipped too, which makes sentences that quote the syntax itself — `` `term :: definition` `` — safe.
+- **Long descriptions (several paragraphs).** To put paragraph breaks or lists in a
+  description, use a Pandoc-style definition list **inside a `:::{description}`
+  environment** (0.32.0). It is **not recognized outside** the environment, because
+  the end of such a list is ambiguous and would swallow a following list.
+
+  ````
+  :::{description opt="aaa", raw="bbb"}
+  Term
+  :   What the term means.
+
+      Keep the indentation (4 spaces or a tab) and a new paragraph still belongs to the item.
+
+      - lists and math work too
+
+  Another term
+  :   Description
+  :::
+  ````
+
+  The environment *is* the list, so no inner `\begin{description}` is produced:
+  the output is one `\begin{description}[aaa]bbb` … `\end{description}` (`opt=` goes in the
+  brackets, `raw=` follows verbatim). A line starting with `:` plus a space right after a
+  term line (blank lines between are fine) is a definition. Several `:` under one term become
+  paragraphs of one item; an unindented line not directly before a `:` line continues the
+  previous paragraph. If the body does not have this shape the environment is rendered as
+  ordinary blocks, as before; if it is a single old-style description list
+  (`{term} ::  text`) that list is the environment (0.32.1), emitted as one layer with
+  `opt=`/`raw=` applied. ndhmd2html emits `<dl><dt>…</dt><dd><p>…</p><p>…</p></dd></dl>`.
 - What still cannot be distinguished is a genuinely space-surrounded `::` in prose, as in `he said :: no`. There is no syntactic way to tell those apart — if such sentences are likely in your manuscript, shut the older form off with `description_syntax: braces`.
 - **Description lists can also carry a `{option}` block on the first item.**
   The same `{!option}` syntax used by itemize/enumerate (see above) works

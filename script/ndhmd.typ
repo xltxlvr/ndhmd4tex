@@ -302,6 +302,7 @@
   indent: auto,         // auto: ko 1.5em (oblivoir), en 1em
   chapters: false,      // toplevel: chapter/part 일 때 true: 장 제목, 장별 번호(그림·표·수식), 제목 쪽
   quote-margin: 2.5em,  // 인용문 좌우 여백: LaTeX 의 quote 처럼 (본문 글자 크기 기준)
+  code-gap: 1.2em,      // 코드 블록(verbatim) 위아래 간격(코드 글자 크기 기준, 약 10pt). 본문과 구별되도록 살짝만 띄운다
   first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다, false: 이어지는 문단만(LaTeX, oblivoir 모두 이쪽). auto: false
   lang: "ko",           // "ko" | "en": 요약/Abstract, 그림/Figure, 날짜 표기 따위가 따라 바뀐다
   labels: (:),          // 낱말만 따로 바꿀 때: (abstract: [초록], figure: [Fig.])
@@ -401,5 +402,6 @@
   // 한글은 음절 사이에서 줄을 바꾼다(Typst 기본). 라틴 문자 구간은 영어로 지정해 분철한다
   show regex("\p{Latin}+"): set text(lang: "en")
   show raw: set text(hyphenate: false)
+  show raw.where(block: true): it => block(above: code-gap, below: code-gap, it)
   body
 }

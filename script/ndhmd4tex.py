@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.31.3"
+__version__ = "0.32.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -5447,6 +5447,17 @@ def split_blocks_indexed(lines):
         if env_depth > 0 or frame_depth > 0:
             buf.append(line)
             continue
+        if HEADING_RE.match(line):
+            # ATX 제목은 앞뒤에 빈 줄이 없어도 스스로 블록이다(CommonMark 처럼 문단을
+            # 끊는다). 다른 곳에서 넘어온 원고가 제목 다음 줄을 바로 잇는 일이 흔하다.
+            flush(idx)
+            if blocks and blocks[-1][3] not in _JOINS:
+                blocks[-1][3] = True
+            buf_start = idx
+            buf.append(line)
+            flush(idx + 1)
+            blocks[-1][3] = True
+            continue
         if line.strip() == "":
             flush(idx)
             if blocks and blocks[-1][3] not in _JOINS:
@@ -5525,6 +5536,14 @@ def split_blocks(lines):
             continue
         if env_depth > 0 or frame_depth > 0:
             buf.append(line)
+            continue
+        if HEADING_RE.match(line):
+            flush()
+            if blocks and blocks[-1][1] not in _JOINS:
+                blocks[-1][1] = True
+            buf.append(line)
+            flush()
+            blocks[-1][1] = True
             continue
         if line.strip() == "":
             # 먼저 flush 해서 지금까지 쌓인 내용(있다면)을 blocks에
@@ -5611,6 +5630,115 @@ def render_frame(lines, cfg, pr):
     return "\n".join(out)
 
 
+
+# 긴 설명(long description). `:::{description}` 안에서만 쓰는 Pandoc 식 정의 목록:
+#
+#     용어
+#     :   설명의 첫 문단.
+#
+#         같은 항목의 둘째 문단(4칸 들여쓰기 또는 탭).
+#
+# 환경 밖에서는 인식하지 않는다 — 끝나는 자리가 분명하지 않아 뒤에 오는 다른 목록과
+# 이어지는 문제를 피하기 위해서다. 환경 안이 이 꼴이 아니면 None 을 돌려 주고, 호출한
+# 쪽은 예전처럼(안을 일반 블록으로) 그린다.
+_DEF_MARK_RE = re.compile(r"^:(?!:)(?:[ \t]+(.*)|)$")
+
+
+def _parse_deflist(inner_lines):
+    """[(용어, [정의 본문 줄들]), ...] 또는 None. 한 항목에 정의가 여럿이면 빈 줄로 잇는다."""
+    lines = [ln.rstrip("\r") for ln in inner_lines]
+    n = len(lines)
+    i = 0
+    items = []
+
+    def next_nonblank(k):
+        while k < n and not lines[k].strip():
+            k += 1
+        return k
+
+    while True:
+        i = next_nonblank(i)
+        if i >= n:
+            break
+        term_line = lines[i]
+        if term_line[:1] in (" ", "\t") or _DEF_MARK_RE.match(term_line):
+            return None
+        j = next_nonblank(i + 1)
+        if j >= n or not _DEF_MARK_RE.match(lines[j]):
+            return None
+        body = []
+        i = j
+        first_def = True
+        while i < n:
+            m = _DEF_MARK_RE.match(lines[i])
+            if m:
+                if not first_def:
+                    body.append("")
+                first_def = False
+                body.append(m.group(1) or "")
+                i += 1
+                continue
+            ln = lines[i]
+            if not ln.strip():
+                # 빈 줄 뒤가 들여쓴 줄이거나 다음 `:` 줄이면 같은 항목 계속
+                k = next_nonblank(i)
+                if k < n and (lines[k][:1] in (" ", "\t") or _DEF_MARK_RE.match(lines[k])):
+                    body.append("")
+                    i += 1
+                    continue
+                break
+            if ln[:1] in (" ", "\t"):
+                if ln.startswith("\t"):
+                    body.append(ln[1:])
+                else:
+                    body.append(ln[4:] if ln.startswith("    ") else ln.lstrip())
+                i += 1
+                continue
+            # 들여쓰지 않은 줄: 바로 뒤가 `:` 줄이면 다음 용어, 아니면 이어 쓴 줄(lazy)
+            k = next_nonblank(i + 1)
+            if k < n and _DEF_MARK_RE.match(lines[k]):
+                break
+            if body and body[-1] == "":
+                break
+            body.append(ln)
+            i += 1
+        while body and not body[-1].strip():
+            body.pop()
+        items.append((term_line.strip(), body))
+    return items or None
+
+
+def _render_deflist_items(items, cfg, pr):
+    out = []
+    for term, body in items:
+        term_tex = process_inline(term, cfg, pr)
+        if re.search(r"\\footnote\s*[\[{]", pr.restore(term_tex)):
+            print("경고: description 의 용어 칸에 각주가 있습니다 — 용어는 상자 안에 조판되므로 "
+                  "\\footnote 의 본문이 사라집니다(번호만 남음). 용어 칸에는 [^x]{markonly}, "
+                  "목록 뒤에는 [^x]{textonly} 를 쓰세요: " + term[:40], file=sys.stderr)
+        body_tex = render_blocks(body, cfg, pr).strip("\n")
+        out.append(rf"\item[{term_tex}] {body_tex}".rstrip())
+    return "\n".join(out)
+
+
+
+def _merge_description_env(tex, opt, raw):
+    """tex 가 \\begin{description}...\\end{description} 하나로 온전히 이루어져 있으면
+    환경의 opt/raw 를 그 여는 줄에 합쳐 돌려준다. 아니면 None."""
+    t = tex.strip()
+    b, e = r"\begin{description}", r"\end{description}"
+    if not (t.startswith(b) and t.endswith(e)):
+        return None
+    depth = 0
+    for m in re.finditer(re.escape(b) + "|" + re.escape(e), t):
+        depth += 1 if m.group(0) == b else -1
+        if depth == 0 and m.end() != len(t):
+            return None                       # 첫 목록이 끝난 뒤에 다른 내용이 있다
+    rest = t[len(b):]
+    if (opt or raw) and not rest.startswith("["):
+        rest = (f"[{opt}]" if opt else "") + raw + rest
+    return b + rest
+
 def render_environment(lines, cfg, pr):
     """환경 하나를 그린다. RTL 블록(`:::{hebrew}` 등)이면 안쪽을 그리는 동안
     "바탕이 그 언어"임을 표시해 구간을 다시 감싸지 않게 한다."""
@@ -5648,6 +5776,21 @@ def _render_environment(lines, cfg, pr):
     if dbl and "place" not in attrs:
         attrs["place"] = "tbp"            # 별표 플로트에서는 h 가 의미 없다
     inner_lines = lines[1:-1] if ENV_CLOSE_RE.match(lines[-1]) else lines[1:]
+
+    if name == "description" and "description" not in cfg["environments"]:
+        items = _parse_deflist(inner_lines)
+        if items is not None:
+            opt = attrs.get("opt", "")
+            head = r"\begin{description}" + (f"[{opt}]" if opt else "") + attrs.get("raw", "")
+            return head + "\n" + _render_deflist_items(items, cfg, pr) + "\n" + r"\end{description}"
+
+    if name == "description" and "description" not in cfg["environments"]:
+        # 안쪽이 예전 방식의 설명 리스트(`{용어} ::  설명` 등) 하나뿐이면 그 목록이 곧 이
+        # 환경이다. 겹쳐서 \begin{description} 이 두 번 나가면 컴파일이 깨진다.
+        merged = _merge_description_env(
+            render_blocks(inner_lines, cfg, pr), attrs.get("opt", ""), attrs.get("raw", ""))
+        if merged is not None:
+            return merged
 
     tmpl = cfg["environments"].get(name)
     if tmpl is None:
@@ -6767,6 +6910,12 @@ def _lint_blocks(lines):
             if cur:
                 out.append((start, cur))
                 cur = []
+        elif blank_splits and HEADING_RE.match(ln):
+            # 변환기(split_blocks)처럼 제목 줄은 앞뒤 빈 줄 없이도 자기 블록이다.
+            if cur:
+                out.append((start, cur))
+            out.append((i, [ln]))
+            cur = []
         else:
             if not cur:
                 start = i
@@ -7075,14 +7224,8 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
             if not target.is_file():
                 add(i + 1 + offset, "오류", f"포함 파일이 없습니다: {target}")
 
-    # ── 7. 헤딩이 독립 블록인가 ─────────────────────────────────
-    for st, blk in blocks:
-        if st in fenced or not HEADING_RE.match(blk[0]):
-            continue
-        if len(blk) > 1:
-            add(st + 1 + offset, "오류",
-                "헤딩 아래에 빈 줄 없이 본문이 붙어 있습니다. 헤딩은 한 줄짜리 "
-                "블록이어야 인식됩니다.")
+    # ── 7. (0.31.4 에서 없앰) 헤딩 앞뒤 빈 줄 ──────────────────────
+    # 변환기가 제목 줄을 앞뒤 빈 줄 없이도 독립 블록으로 읽게 되어 점검할 것이 없다.
 
     # ── 8. `||` 이음 표시에 이을 대상이 있는가 ─────────────────────
     marks = [i for i, ln in enumerate(lines) if i not in fenced and ln.strip() == JOIN_MARK]

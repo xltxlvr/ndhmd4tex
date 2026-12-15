@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.17"
+__version__ = "0.1.19"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -898,6 +898,8 @@ def environment(lines, ctx):
     if label:
         ctx.labels.add(label_name(label))
         tail = " <%s>" % label_name(label)
+    if name == "description" and "description" not in ctx.cfg["environments"]:
+        return description_env(inner, ctx) + tail
     if name in ("figure", "table"):
         body = blocks(inner, ctx)
         cap = attrs.get("caption")
@@ -936,6 +938,18 @@ def environment(lines, ctx):
         body = blocks(inner, ctx)
     args = "(title: [%s])" % para(title, ctx) if title else ""
     return "#%s%s[\n%s\n]%s" % (fn, args, body, tail)
+
+
+def description_env(inner, ctx):
+    """:::{description}. Pandoc 식 긴 설명(용어 다음 줄 `:   설명`, ndhmd4tex 0.32.0)이면
+    #terms 로, 예전 방식의 설명 리스트 하나뿐이면 그 목록이 곧 환경이다(0.32.1)."""
+    items = nd._parse_deflist(inner) if hasattr(nd, "_parse_deflist") else None
+    if items is None:
+        if not hasattr(nd, "_parse_deflist") and any(re.match(r"^:[ \t]", x) for x in inner):
+            ctx.warn("긴 설명(정의 목록)을 읽으려면 ndhmd4tex 0.32.0 이상이 필요합니다.")
+        return blocks(inner, ctx)
+    parts = ["terms.item([%s], [\n%s\n])" % (para(term, ctx), blocks(body, ctx)) for term, body in items]
+    return "#terms(\n  %s,\n)" % ",\n  ".join(parts)
 
 
 _BUILTIN_ENVS = {"theorem", "lemma", "corollary", "proof", "abstract", "boxedt", "quote", "quotation",

@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.10.2"
+__version__ = "0.11.1"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -2578,6 +2578,20 @@ def environment(lines, ctx):
                 idattr = ' id="%s"' % esc_attr(ctx.label(label, "env", *ctx.cur_sec)) if label else ""
                 return ('<div class="%s rtl" lang="%s" dir="rtl"%s>\n%s\n</div>'
                         % (esc_attr(lang), _rtl_code(script, ctx), idattr, body))
+    if name == "description" and "description" not in ctx.cfg["environments"]:
+        items = nd._parse_deflist(inner)
+        if items is not None:            # 긴 설명(정의 목록): 설명마다 여러 문단이 올 수 있다
+            out = ["<dl>"]
+            for term, body in items:
+                out.append("<dt>%s</dt>" % flow(ctx.inl(term), ctx))
+                out.append("<dd>\n%s\n</dd>" % blocks(body, ctx))
+            out.append("</dl>")
+            return "\n".join(out)
+    if name == "description" and "description" not in ctx.cfg["environments"]:
+        html = blocks(inner, ctx).strip()
+        # 안쪽이 설명 리스트 하나뿐이면 그것이 곧 이 환경이다(div 로 한 겹 더 싸지 않는다).
+        if html.startswith("<dl>") and html.endswith("</dl>") and html.count("<dl>") == 1:
+            return html
     tmpl = ctx.cfg["environments"].get(name) or {}
     mode = str(tmpl.get("lines", "")).lower()
     if mode == "raw":

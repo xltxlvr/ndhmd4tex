@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.17 (시제품)
+# ndhmd2typst 0.1.19 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -59,7 +59,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 
 제목·저자·날짜, 목차·그림 차례, 헤딩, 문단과 `||`, 인라인 서식·방점, 각주, 색인(`!` `@` 포함),
 상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
-정리류·abstract·boxedt 환경, `{{포함}}`,
+정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), `{{포함}}`,
 문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
 
 ## 아직 안 되는 것
@@ -78,6 +78,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 행간은 `linestretch: 1.3` (10pt 에서 기준선 간격 15.6pt).
 - 조사는 `\은` `\는` 처럼 적은 것만 골라 준다. LaTeX 의 `ksjosaref` 처럼 글자로 적은 조사를
   바꾸지는 않는다.
+- 코드 블록 위아래에는 `code-gap:`(기본 `1.2em`)만큼 간격을 더 둔다. `원고_style.typ` 의 `ndhmd-doc` 에서 바꾸고, `0em` 이면 본문 문단 간격과 같다.
 - 제목·인용·운문·수식 블록 뒤에 빈 줄을 두고 시작하는 문단은 들여 쓴다(`#parindent`).
 - 인용문은 좌우 2.5em 을 들인다. `원고_style.typ` 의 `ndhmd-doc` 에 `quote-margin:` 으로 바꾼다.
 - `wrap` 은 `wrap-it` 패키지를 쓴다. 그림 줄에 이어 쓴 **한 문단**만 둘러싸고, 그 문단은 들여 쓰지 않는다.
@@ -108,6 +109,12 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - `toplevel: chapter`(report/book 꼴): `#` 이 장이 된다. `_style.typ` 에 `chapters: true` 가 적히고, 장 제목은 새 쪽에서 "제 N 장"/"Chapter N"(`\huge`) 줄과 제목(`\Huge`)으로 나온다(위 50pt, 아래 40pt). 절 이하는 한 단계씩 내려 article 의 장·절 값으로 조판한다. 그림·표·수식·정리 번호는 `1.1` 처럼 장 번호가 앞에 붙고 장마다 0 으로 돌아간다. `\maketitle` 은 제목 쪽을 따로 만들고 다음 쪽을 1쪽으로 센다. 차례는 장을 굵게, 절을 1.5em 안쪽으로 둔다.
 - `toplevel: part`: `#` 이 부(`제 I 부`/`Part I`, 쪽 가운데)가 되고 `##` 이 장이다. 부는 차례에 오르지만 장 번호를 세지 않는다.
 - 장·부 제목의 크기와 간격은 `ndhmd.typ` 의 `ndhmd-doc`(show heading) 안에 직접 적혀 있다. 고치려면 `--init-setup` 으로 꺼낸 `ndhmd.typ` 를 손본다.
+
+## 설명 리스트와 긴 설명 `description` (0.1.18)
+- `{용어} ::  설명` 은 Typst 의 `/ 용어: 설명` 이 된다. `:::{description}` 안이 이 목록 하나뿐이면 그 목록이 곧 환경이다.
+- `:::{description}` 안에서 Pandoc 식 정의 목록을 쓰면(`용어` 다음 줄 `:   설명`, 4칸 또는 탭으로 들여쓴 줄은 같은 항목의 다른 문단·리스트·수식) `#terms(terms.item([용어], [설명]), …)` 로 나온다. 환경 밖에서는 인식하지 않는다(ndhmd4tex 와 같다). ndhmd4tex 0.32.0 이상이 필요하고, 옛 판이면 경고한다.
+- 용어 모양(굵게, 내어쓰기 간격)은 Typst 기본이다. 바꾸려면 `원고_style.typ` 의 `style` 안, `body` 앞에 `set terms(hanging-indent: 3em)` 처럼 쓴다.
+- `opt=`, `raw=` 는 LaTeX 의 `\begin{description}[…]` 용이라 Typst 출력에서는 쓰지 않는다.
 
 ## 그림 폴더 `graphicspath:` (0.1.11)
 - 머리말의 `graphicspath: ["./", "figures/"]`(문자열 하나도 가능)를 읽는다. 그림 경로는 원고 폴더 → `graphicspath:` 의 폴더 순으로 찾고, 확장자를 생략하면 png, jpg, jpeg, svg, pdf 순으로 붙여 본다.
