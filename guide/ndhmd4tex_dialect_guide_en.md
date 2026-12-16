@@ -2715,6 +2715,68 @@ first closing one.
 
 - The braced form is essentially immune to false positives, since prose never accidentally takes that shape, and it lets the term contain spaces or colons — `{C++ std::vector} ::  a dynamic array`. Setting `description_syntax: braces` in `mapping.yaml` accepts only the braced form and **prints a warning** on the older one, so migrating an existing manuscript does not silently turn description lists into paragraphs.
 - **Three conditions** make the older form a description-list item: (1) at least one space precedes the `::`, (2) the `::` is not part of a longer run of colons such as `:::`, and (3) the term is not empty. So `std::vector`, `12::30` and `:::{name}` are left alone. A `::` inside an inline code span is skipped too, which makes sentences that quote the syntax itself — `` `term :: definition` `` — safe.
+- **`:::{enumerate}` / `:::{itemize}` environments (0.33.0).** Markers such as
+  `a.` `A.` `i.` `I.` `(1)` `1)` are recognized **only inside** the environment;
+  outside it nothing changes, because the environment fixes where the list ends and
+  prose can never turn into a list by accident. The environment *is* the list, so
+  `\begin` is not doubled; `opt=` goes in the brackets and `raw=` follows verbatim.
+
+  ````
+  :::{enumerate opt="(1)", raw="\firmlist"}
+  1. item
+  1. item
+  :::
+
+  :::{enumerate}
+  a. one
+  b. two
+  :::
+  ````
+
+  - **The first marker decides the style** (as in Pandoc's fancy lists): `a.`→`[a.]`,
+    `A.`→`[A.]`, `i.`→`[i.]`, `I.`→`[I.]`, `(1)`→`[(1)]`, `1)`→`[1)]`. If the first
+    marker is not 1 (a, A, i, I) the list starts there (`\setcounter`). Precedence: the
+    environment's `opt=`, then the first item's `{!option}`, then the inferred label.
+    Whether `i.` is a Roman numeral or a letter is decided by the next marker
+    (`ii.` / `j.`); alone, `i`/`I` are Roman and anything else is a letter.
+  - **Sequence check.** A new item must follow the previous marker (or repeat it, as in
+    `1. 1. 1.`) with the same delimiter style (`.`, `)`, `(…)`); otherwise the line
+    continues the previous item. So a wrapped line starting with `p. 12` is safe.
+  - **If a line is still taken for a marker**, wrap its first token in braces:
+    `{B}. Russell`, `{p}. 12` (`{(a)}` for the parenthesized form). This works on
+    **every line** inside the environment and the braces are removed. It is not needed
+    outside the environment.
+  - Write sub-lists indented. A nested labeled list starts only at a first marker of 1
+    (a, A, i, I), so a wrapped `2024. 5.` is not taken for one. Blank lines between items
+    keep one list, and indented lines are further paragraphs of the same item.
+  - If the body is not a single list (there are paragraphs around it) it is rendered as
+    ordinary blocks, as before.
+  - `:::{itemize}` does the same for `-` `*` `+` lists (`opt=`/`raw=` work too).
+  - **Hangul markers** (0.34.0): `가.` `나.` (가나다라마바사아자차카타파하), `ㄱ.` `ㄴ.`
+    (ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ), circled digits `①`…`⑳`, parenthesized digits `⑴`…`⒇`.
+    `가`/`ㄱ` accept `.`, `)` and `(가)`; `①`/`⑴` take no delimiter (`① item`). The sequence
+    check and the `{가}.` escape work as for the other markers.
+  - **`method=`** (0.34.1): how labels are emitted.
+
+    | value | output | needs |
+    |---|---|---|
+    | `enum` (default) | `\begin{enumerate}[가.]` | built into memoir; oblivoir works too |
+    | `short` | `\item[가.]` — the marker as each item's argument | nothing |
+    | `enumitem` | `[label=\gana*.]` (`start=N`) | enumitem and dhucs-enumitem loaded by the author |
+
+    `short` handles every marker (alphanumeric, Roman, Hangul, ①, ⑴) the same way but
+    gives up automatic numbering and `\ref`. Under `enum`, `①`/`⑴` cannot be written as a
+    short label, so they are **not turned into a list** (a warning is printed) and stay as
+    text; choose `short` or `enumitem`. Under `enumitem`, `opt=` is **appended** to the keys
+    (`opt="nosep"` → `[label=\alph*.,nosep]`); an `opt` containing `label=` suppresses the
+    generated label. Choose per environment with `:::{enumerate method="short"}`; the
+    global default is `enum_method` in `mapping.yaml`, and `enumitem_labels` sets the
+    per-style commands (`\gana*` `\jaso*` `\onum*` `\pnum*` by default).
+  - Outside an environment, consecutive `a.`/`b.`, `가.`/`나.` or `(1)`/`(2)` lines make
+    `--lint` **warn** that the environment would turn them into a list.
+  - ndhmd2html emits `<ol type="a|A|i|I">`, and writes the label text itself for forms
+    like `(1)`, `1)` and the Hangul markers. A simple `opt=` such as `a.` is honored;
+    LaTeX commands such as `\firmlist` are ignored.
 - **Long descriptions (several paragraphs).** To put paragraph breaks or lists in a
   description, use a Pandoc-style definition list **inside a `:::{description}`
   environment** (0.32.0). It is **not recognized outside** the environment, because

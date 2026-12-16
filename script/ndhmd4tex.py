@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.32.1"
+__version__ = "0.34.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -5722,11 +5722,395 @@ def _render_deflist_items(items, cfg, pr):
 
 
 
-def _merge_description_env(tex, opt, raw):
+
+# ── 환경 안의 라벨 목록: :::{enumerate} / :::{itemize} ─────────────────────────
+# 환경 **안에서만** 머릿표 `a.` `A.` `i.` `I.` `(1)` `1)` 등을 알아본다. 환경 밖은 예전
+# 그대로라 산문이 우연히 목록이 되는 일이 없다. 끝나는 자리를 환경이 정해 주기 때문에
+# 가능한 일이다. 첫 머릿표가 스타일과 시작 번호를 정하고(Pandoc 의 fancy lists 와 같다),
+# 환경의 opt=/raw= 가 있으면 그것이 우선한다. 같은 항목의 이어 쓴 줄이 머릿표처럼 보이는
+# 경우(`p. 12`, `B. Russell`)는 순서 검사로 걸러 내고, 그래도 안 되면 `{B}. Russell` 처럼
+# 첫 글자를 중괄호로 감싸 피한다(환경 안의 모든 줄에서 통한다).
+_LB_GANA = "가나다라마바사아자차카타파하"
+_LB_JASO = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"
+_LB_TOK = "[0-9]+|[A-Za-z]+|[" + _LB_GANA + "]|[" + _LB_JASO + "]"
+_LB_SYM = "①-⑳⑴-⒇"          # 원숫자 ①(U+2460)–⑳, 괄호숫자 ⑴(U+2474)–⒇
+_LB_ESC1_RE = re.compile(r"^(\s*)\{([-*+]|" + _LB_TOK + r")\}([.)])(.*)$")
+_LB_ESC2_RE = re.compile(r"^(\s*)\{([-*+" + _LB_SYM + r"]|\((?:" + _LB_TOK + r")\))\}(.*)$")
+_LB_LABEL_RE = re.compile(
+    r"^(\s*)(?:\((?P<t1>" + _LB_TOK + r")\)|(?P<t2>" + _LB_TOK + r")(?P<d>[.)]))(?:\s+|$)(?P<rest>.*)$")
+_LB_SYM_RE = re.compile(r"^(\s*)(?P<t>[" + _LB_SYM + r"])(?:\s+|$)(?P<rest>.*)$")
+_LB_ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+
+
+def _to_roman(n):
+    out = ""
+    for v, r in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"),
+                 (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+        while n >= v:
+            out += r
+            n -= v
+    return out
+
+
+def _roman_val(tok):
+    t = tok.lower()
+    if not t or any(ch not in _LB_ROMAN for ch in t):
+        return None
+    tot = 0
+    for i, ch in enumerate(t):
+        v = _LB_ROMAN[ch]
+        tot += -v if i + 1 < len(t) and _LB_ROMAN[t[i + 1]] > v else v
+    return tot if _to_roman(tot) == t else None
+
+
+def _lb_candidates(tok):
+    """토큰이 될 수 있는 스타일들과 값: [(스타일, 값)]. 우선순위 순."""
+    if tok.isascii() and tok.isdigit():
+        return [("arabic", int(tok))]
+    if len(tok) == 1 and tok in _LB_GANA:
+        return [("gana", _LB_GANA.index(tok) + 1)]
+    if len(tok) == 1 and tok in _LB_JASO:
+        return [("jaso", _LB_JASO.index(tok) + 1)]
+    if len(tok) == 1 and "①" <= tok <= "⑳":
+        return [("onum", ord(tok) - 0x2460 + 1)]
+    if len(tok) == 1 and "⑴" <= tok <= "⒇":
+        return [("pnum", ord(tok) - 0x2474 + 1)]
+    if not tok.isalpha() or not tok.isascii() or not (tok.islower() or tok.isupper()):
+        return []
+    low = tok.islower()
+    out = []
+    rv = _roman_val(tok)
+    if rv is not None:
+        out.append(("lroman" if low else "uroman", rv))
+    if len(tok) == 1:
+        out.append(("lalpha" if low else "ualpha", ord(tok.lower()) - 96))
+    return out
+
+
+def _lb_marker(line):
+    """줄이 라벨 머릿표면 (들여쓰기, 토큰, 구분 스타일, 본문), 아니면 None.
+    구분 스타일: period / rparen / both."""
+    m = _LB_LABEL_RE.match(line)
+    if not m:
+        m = _LB_SYM_RE.match(line)
+        if m:
+            return len(m.group(1)), m.group("t"), "none", m.group("rest")
+        return None
+    if m.group("t1"):
+        return len(m.group(1)), m.group("t1"), "both", m.group("rest")
+    return len(m.group(1)), m.group("t2"), ("period" if m.group("d") == "." else "rparen"), m.group("rest")
+
+
+def _lb_spec(style, delim):
+    """enumerate 패키지식 짧은 라벨. 원숫자·괄호숫자는 표현할 방법이 없어 None."""
+    if style in ("onum", "pnum"):
+        return None
+    ch = {"arabic": "1", "lalpha": "a", "ualpha": "A", "lroman": "i", "uroman": "I",
+          "gana": "가", "jaso": "ㄱ"}[style]
+    return {"period": ch + ".", "rparen": ch + ")", "both": "(" + ch + ")", "none": ch}[delim]
+
+
+_ENUMITEM_LABELS = {"arabic": r"\arabic*", "lalpha": r"\alph*", "ualpha": r"\Alph*",
+                    "lroman": r"\roman*", "uroman": r"\Roman*",
+                    "gana": r"\gana*", "jaso": r"\jaso*", "onum": r"\onum*", "pnum": r"\pnum*"}
+
+
+def _lb_label_text(style, delim, n):
+    """n 번째 항목의 머릿표 글자(예: (b), iii., 다., ③)."""
+    if style in ("onum", "pnum"):
+        return _lb_item_char(style, n)
+    if style == "gana":
+        t = _LB_GANA[(n - 1) % len(_LB_GANA)]
+    elif style == "jaso":
+        t = _LB_JASO[(n - 1) % len(_LB_JASO)]
+    elif style == "arabic":
+        t = str(n)
+    elif style in ("lalpha", "ualpha"):
+        t = chr(96 + (n - 1) % 26 + 1)
+        t = t.upper() if style == "ualpha" else t
+    else:
+        t = _to_roman(n)
+        t = t.upper() if style == "uroman" else t
+    return {"period": t + ".", "rparen": t + ")", "both": "(" + t + ")", "none": t}[delim]
+
+
+def _lb_item_char(style, n):
+    """n 번째 항목의 머릿표 글자(원숫자·괄호숫자의 명시 라벨용)."""
+    if style == "onum":
+        return chr(0x2460 + n - 1) if 1 <= n <= 20 else f"({n})"
+    return chr(0x2474 + n - 1) if 1 <= n <= 20 else f"({n})"
+
+
+def _lb_enumitem_label(style, delim, cfg):
+    cmd = {**_ENUMITEM_LABELS, **(cfg.get("enumitem_labels") or {})}[style]
+    return {"period": cmd + ".", "rparen": cmd + ")", "both": "(" + cmd + ")", "none": cmd}[delim]
+
+
+def _lb_escape(lines):
+    out = []
+    for ln in lines:
+        m = _LB_ESC1_RE.match(ln)
+        if m:
+            out.append(f"{m.group(1)}\x01{m.group(2)}{m.group(3)}{m.group(4)}")
+            continue
+        m = _LB_ESC2_RE.match(ln)
+        if m:
+            inner = m.group(2)
+            out.append(f"{m.group(1)}\x01{inner}{m.group(3)}")
+            continue
+        out.append(ln)
+    return out
+
+
+def _parse_labeled_list(lines, want=None):
+    """환경 안쪽 줄들이 목록 하나뿐이면 구조를 돌려준다(아니면 None).
+
+    want: "enumerate" | "itemize" | None(첫 머릿표가 정함). 반환:
+    {kind, style, delim, start, items:[{first, rest:[(들여썼나, 줄)], has_space}]}.
+    """
+    lines = _lb_escape([ln.rstrip("\r").expandtabs(4) for ln in lines])
+    n = len(lines)
+    i = 0
+    while i < n and not lines[i].strip():
+        i += 1
+    if i >= n:
+        return None
+    ul = UL_RE.match(lines[i])
+    lb = _lb_marker(lines[i]) if not ul else None
+    if ul:
+        kind, base = "itemize", len(ul.group(1))
+    elif lb:
+        kind, base = "enumerate", lb[0]
+    else:
+        return None
+    if want and want != kind:
+        return None
+
+    style = delim = None
+    if kind == "enumerate":
+        tok, delim = lb[1], lb[2]
+        cands = _lb_candidates(tok)
+        if not cands:
+            return None
+        style = cands[0][0]
+        if len(cands) > 1:                      # i, v, x ... : 로마 숫자냐 알파벳이냐
+            tail = [m for m in (_lb_marker(x) for x in lines[i + 1:])
+                    if m and m[0] <= base and m[2] == delim]
+            r_val = dict(cands).get("lroman") or dict(cands).get("uroman")
+            a_val = dict(cands).get("lalpha") or dict(cands).get("ualpha")
+            if tail:
+                t2 = dict(_lb_candidates(tail[0][1]))
+                r2 = t2.get("lroman") or t2.get("uroman")
+                a2 = t2.get("lalpha") or t2.get("ualpha")
+                if r2 in (r_val, (r_val or 0) + 1) and not (a2 in (a_val, (a_val or 0) + 1) and len(tail[0][1]) == 1 and tok.lower() != "i"):
+                    style = cands[0][0]
+                elif a2 in (a_val, (a_val or 0) + 1):
+                    style = cands[1][0]
+            elif tok.lower() != "i":
+                style = cands[1][0]
+        start = dict(cands)[style]
+    else:
+        start = 1
+
+    def marker_at(line):
+        """이 목록의 새 항목이면 (들여쓰기, 본문, 값, has_space)."""
+        if kind == "itemize":
+            m = UL_RE.match(line)
+            if m:
+                after = len(m.group(1)) + 1
+                return len(m.group(1)), m.group(2), None, after < len(line) and line[after] in " \t"
+            return None
+        mk = _lb_marker(line)
+        if not mk or mk[2] != delim:
+            return None
+        val = dict(_lb_candidates(mk[1])).get(style)
+        return (mk[0], mk[3], val, True) if val is not None else None
+
+    items = []
+    prev_val = None
+    blank_seen = False
+    for ln in lines[i:]:
+        if not ln.strip():
+            blank_seen = True
+            if items:
+                items[-1]["rest"].append((True, ""))
+            continue
+        ind = len(ln) - len(ln.lstrip(" "))
+        mk = marker_at(ln) if ind <= base else None
+        if mk and (kind == "itemize" or prev_val is None
+                   or mk[2] in (prev_val, prev_val + 1)):
+            items.append({"first": mk[1], "rest": [], "has_space": mk[3], "val": mk[2]})
+            prev_val = mk[2]
+            blank_seen = False
+            continue
+        if not items:
+            return None
+        if ind > base:
+            items[-1]["rest"].append((True, ln))
+        elif blank_seen:
+            return None                         # 목록이 끝난 뒤의 다른 내용 — 순수한 목록이 아니다
+        else:
+            items[-1]["rest"].append((False, ln.strip()))
+        blank_seen = False
+    if not items:
+        return None
+    for it in items:
+        while it["rest"] and not it["rest"][-1][1].strip():
+            it["rest"].pop()
+    return {"kind": kind, "style": style, "delim": delim, "start": start, "items": items}
+
+
+def _lb_nested_start(t):
+    """들여쓴 줄이 새 하위 목록의 시작인가. 라벨 목록은 첫 값이 1(a, A, i, I)일 때만 —
+    줄바꿈된 본문이 `2024. 5.` 따위로 시작하는 것을 하위 목록으로 오인하지 않으려는 것이다."""
+    t = t.lstrip()
+    if UL_RE.match(t):
+        return True
+    mk = _lb_marker(t)
+    return bool(mk and any(v == 1 for _s, v in _lb_candidates(mk[1])))
+
+
+def _split_item_body(first, rest):
+    """항목 본문을 [("p", [줄들]), ("list", [줄들])] 조각으로 나눈다."""
+    ind = [len(t) - len(t.lstrip(" ")) for fl, t in rest if fl and t.strip()]
+    cut = min(ind) if ind else 0
+    norm = []
+    for fl, t in rest:
+        if not t.strip():
+            norm.append((True, ""))
+        elif fl:
+            norm.append((True, t[cut:]))
+        else:
+            norm.append((False, t))
+    parts, para = [], [first]
+
+    def flush():
+        if any(x.strip() for x in para):
+            parts.append(("p", [x for x in para]))
+        para.clear()
+
+    i = 0
+    while i < len(norm):
+        fl, t = norm[i]
+        if not t:
+            flush()
+            i += 1
+            continue
+        if fl and _lb_nested_start(t):
+            flush()
+            seg = [t]
+            i += 1
+            while i < len(norm):
+                fl2, t2 = norm[i]
+                if not t2:
+                    k = i
+                    while k < len(norm) and not norm[k][1]:
+                        k += 1
+                    if k < len(norm) and norm[k][0] and (norm[k][1][:1] == " " or _lb_nested_start(norm[k][1])
+                                                         or UL_RE.match(norm[k][1]) or _lb_marker(norm[k][1])):
+                        seg.append("")
+                        i += 1
+                        continue
+                    break
+                seg.append(t2)
+                i += 1
+            parts.append(("list", seg))
+            continue
+        para.append(t)
+        i += 1
+    flush()
+    return parts
+
+
+def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth=1, method=None):
+    method = str(method or cfg.get("enum_method") or "enum").lower()
+    if method == "enumerate":
+        method = "enum"
+    if method not in ("enum", "short", "enumitem"):
+        print(f"경고: method={method!r} 를 모릅니다(enum, short, enumitem). enum 으로 처리합니다.",
+              file=sys.stderr)
+        method = "enum"
+    P = _parse_labeled_list(lines, want)
+    if P is None:
+        return None
+    env = P["kind"]
+    items = P["items"]
+    if env == "enumerate" and P["style"] in ("onum", "pnum") and method == "enum":
+        # ①·⑴ 는 enumerate 의 짧은 라벨(`[a.]`)로 표현할 수 없다. method=enum 에서는
+        # 목록으로 바꾸지 않고 글자 그대로 둔다. method=short 나 enumitem 을 쓴다.
+        print("경고: ①/⑴ 머릿표는 method=short 또는 method=enumitem 에서만 목록이 됩니다. "
+              "method=enum 에서는 목록으로 바꾸지 않습니다.", file=sys.stderr)
+        return None
+    brace_opt = None
+    f0 = items[0]["first"]
+    opt, content, _sp = _extract_brace_option(f0)
+    if opt:
+        items[0]["first"] = content
+        brace_opt = opt.strip()
+    bracket, extra = "", ""
+    explicit_labels = env == "enumerate" and method == "short"   # \item[라벨] 방식
+    start_line = None
+    if env == "enumerate" and method == "enumitem":
+        # enumitem 의 키=값 문법: label=…, start=…, 그 뒤에 사용자의 opt 를 덧붙인다.
+        user = env_opt
+        if brace_opt:
+            b, x = _parse_list_opt(brace_opt)
+            user = ",".join(v for v in (user, b) if v)
+            extra = x
+        keys = []
+        if not re.search(r"(^|,)\s*label\*?\s*=", user) and not (P["style"] == "arabic" and P["delim"] == "period"):
+            keys.append("label=" + _lb_enumitem_label(P["style"], P["delim"], cfg))
+        if P["start"] != 1 and not re.search(r"(^|,)\s*start\s*=", user):
+            keys.append(f"start={P['start']}")
+        if user:
+            keys.append(user)
+        bracket = ",".join(keys)
+    else:
+        if env_opt:
+            bracket = env_opt
+        elif brace_opt:
+            bracket, extra = _parse_list_opt(brace_opt)
+        elif env == "enumerate" and not explicit_labels:
+            spec = _lb_spec(P["style"], P["delim"])
+            if spec != "1.":
+                bracket = spec
+        if env == "enumerate" and P["start"] != 1 and not explicit_labels:
+            start_line = rf"\makeatletter\setcounter{{enum\romannumeral\@enumdepth}}{{{P['start'] - 1}}}\makeatother"
+    head = rf"\begin{{{env}}}" + (f"[{bracket}]" if bracket else "") + env_raw + (" " + extra.strip() if extra else "")
+    out = [head]
+    if start_line:
+        out.append(start_line)
+    for k, it in enumerate(items):
+        chunks = []
+        for kind, data in _split_item_body(it["first"], it["rest"]):
+            if kind == "p":
+                text = _join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
+                tex = process_inline(text, cfg, pr)
+                if not chunks and it["has_space"] and tex.startswith("[") and not explicit_labels:
+                    tex = r"\relax " + tex
+                chunks.append(("p", tex))
+            else:
+                sub = _render_labeled_env(data, cfg, pr, None, depth=depth + 1, method=method)
+                if sub is None:
+                    sub = render_blocks(data, cfg, pr).strip("\n")
+                chunks.append(("list", sub))
+        body = ""
+        for idx, (kind, tex) in enumerate(chunks):
+            if idx == 0:
+                body = tex
+            else:
+                body += ("\n" if kind == "list" and chunks[idx - 1][0] == "p" else "\n\n") + tex
+        lab = f"[{_lb_label_text(P['style'], P['delim'], P['start'] + k)}]" if explicit_labels else ""
+        out.append((rf"\item{lab} " + body).rstrip() if chunks and chunks[0][0] == "p" else rf"\item{lab}" + ("\n" + body if body else ""))
+    out.append(rf"\end{{{env}}}")
+    return "\n".join(out)
+
+
+def _merge_description_env(tex, opt, raw, env="description"):
     """tex 가 \\begin{description}...\\end{description} 하나로 온전히 이루어져 있으면
     환경의 opt/raw 를 그 여는 줄에 합쳐 돌려준다. 아니면 None."""
     t = tex.strip()
-    b, e = r"\begin{description}", r"\end{description}"
+    b, e = rf"\begin{{{env}}}", rf"\end{{{env}}}"
     if not (t.startswith(b) and t.endswith(e)):
         return None
     depth = 0
@@ -5784,6 +6168,15 @@ def _render_environment(lines, cfg, pr):
             head = r"\begin{description}" + (f"[{opt}]" if opt else "") + attrs.get("raw", "")
             return head + "\n" + _render_deflist_items(items, cfg, pr) + "\n" + r"\end{description}"
 
+    if name in ("enumerate", "itemize") and name not in cfg["environments"]:
+        r = _render_labeled_env(inner_lines, cfg, pr, name, attrs.get("opt", ""), attrs.get("raw", ""),
+                                method=attrs.get("method"))
+        if r is not None:
+            return r
+        merged = _merge_description_env(render_blocks(inner_lines, cfg, pr),
+                                        attrs.get("opt", ""), attrs.get("raw", ""), name)
+        if merged is not None:
+            return merged
     if name == "description" and "description" not in cfg["environments"]:
         # 안쪽이 예전 방식의 설명 리스트(`{용어} ::  설명` 등) 하나뿐이면 그 목록이 곧 이
         # 환경이다. 겹쳐서 \begin{description} 이 두 번 나가면 컴파일이 깨진다.
@@ -7226,6 +7619,48 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
 
     # ── 7. (0.31.4 에서 없앰) 헤딩 앞뒤 빈 줄 ──────────────────────
     # 변환기가 제목 줄을 앞뒤 빈 줄 없이도 독립 블록으로 읽게 되어 점검할 것이 없다.
+
+    # ── 7b. 환경 밖의 `a.`/`b.`·`(1)`/`(2)` 연속 줄: :::{enumerate} 힌트 ───────
+    # 변환기는 환경 안에서만 이런 머릿표를 알아본다. 환경 밖에서 연달아 순서대로 놓인
+    # 줄들은 문단 글자가 되므로 알려 준다(경고일 뿐 출력은 바뀌지 않는다).
+    depth_env = 0
+    run = []        # 연속된 라벨 줄: (줄 인덱스, 스타일, 값, 구분)
+
+    def _flush_run():
+        if len(run) >= 2:
+            add(run[0][0] + 1 + offset, "경고",
+                "알파벳·로마자·괄호 머릿표가 연달아 있지만 환경 밖이라 목록이 아닙니다. "
+                ":::{enumerate} … ::: 환경으로 감싸면 목록이 됩니다.")
+        run.clear()
+
+    for i, ln in enumerate(lines):
+        if i in fenced:
+            _flush_run()
+            continue
+        if not ln.strip():
+            continue                     # 항목 사이의 빈 줄은 연속을 끊지 않는다
+        if ENV_OPEN_RE.match(ln):
+            depth_env += 1
+        elif ENV_CLOSE_RE.match(ln):
+            depth_env = max(0, depth_env - 1)
+        mk = _lb_marker(ln) if depth_env == 0 and not ln.startswith((" ", "\t")) else None
+        cand = [c for c in _lb_candidates(mk[1]) if c[0] != "arabic"] if mk else []
+        if cand:
+            if run and any(c[0] == run[-1][1] and c[1] == run[-1][2] + 1 for c in cand) and mk[2] == run[-1][3]:
+                run.append((i, run[-1][1], run[-1][2] + 1, mk[2]))
+            else:
+                _flush_run()
+                run.append((i, cand[0][0], cand[0][1], mk[2]))
+        elif mk and (mk[1].isascii() and mk[1].isdigit()) and mk[2] == "both":
+            v = int(mk[1])
+            if run and run[-1][1] == "arabic" and run[-1][2] + 1 == v and run[-1][3] == "both":
+                run.append((i, "arabic", v, "both"))
+            else:
+                _flush_run()
+                run.append((i, "arabic", v, "both"))
+        else:
+            _flush_run()
+    _flush_run()
 
     # ── 8. `||` 이음 표시에 이을 대상이 있는가 ─────────────────────
     marks = [i for i, ln in enumerate(lines) if i not in fenced and ln.strip() == JOIN_MARK]

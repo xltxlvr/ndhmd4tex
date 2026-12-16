@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.19 (시제품)
+# ndhmd2typst 0.1.20 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -59,7 +59,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 
 제목·저자·날짜, 목차·그림 차례, 헤딩, 문단과 `||`, 인라인 서식·방점, 각주, 색인(`!` `@` 포함),
 상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
-정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), `{{포함}}`,
+정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), 머릿표 목록(`:::{enumerate}`, `:::{itemize}`), `{{포함}}`,
 문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
 
 ## 아직 안 되는 것
@@ -115,6 +115,13 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - `:::{description}` 안에서 Pandoc 식 정의 목록을 쓰면(`용어` 다음 줄 `:   설명`, 4칸 또는 탭으로 들여쓴 줄은 같은 항목의 다른 문단·리스트·수식) `#terms(terms.item([용어], [설명]), …)` 로 나온다. 환경 밖에서는 인식하지 않는다(ndhmd4tex 와 같다). ndhmd4tex 0.32.0 이상이 필요하고, 옛 판이면 경고한다.
 - 용어 모양(굵게, 내어쓰기 간격)은 Typst 기본이다. 바꾸려면 `원고_style.typ` 의 `style` 안, `body` 앞에 `set terms(hanging-indent: 3em)` 처럼 쓴다.
 - `opt=`, `raw=` 는 LaTeX 의 `\begin{description}[…]` 용이라 Typst 출력에서는 쓰지 않는다.
+
+## 머릿표 목록 `enumerate` / `itemize` 환경 (0.1.20)
+- `:::{enumerate}` 안에서만 머릿표 `a.` `A.` `i.` `I.` `(1)` `1)` 와 한글 `가.` `ㄱ.` `①` `⑴` 를 목록으로 읽는다(환경 밖의 `a.` 줄은 그냥 글이다). 첫 머릿표가 스타일과 시작 번호를 정하고(`C.` 로 시작하면 3부터), 이어지는 항목은 앞 머릿표의 다음 값이어야 한다. 오인되면 `{B}. Russell` 처럼 첫 글자를 중괄호로 감싼다.
+- Typst 에서는 `#enum(numbering: "a.", start: 3, …)` 로 나온다. 항목 안의 둘째 문단과 들여쓴 하위 목록(하위 라벨 목록은 첫 값이 1일 때만)도 읽는다. `:::{itemize}` 도 같은 방식으로 `#list(…)`.
+- `opt=`(또는 첫 항목 앞 `{!옵션}`)는 `a.`, `(a)`, `I)` 처럼 단순한 라벨만 해석한다. `raw=` 와 LaTeX 명령은 무시한다.
+- ①/⑴ 는 ndhmd4tex 와 같게 `method=short` 나 `method=enumitem`(또는 mapping 의 `enum_method`)일 때만 목록이 되고, 기본(`enum`)에서는 목록으로 바꾸지 않고 경고한다.
+- ndhmd4tex 0.33.0 이상이 필요하다(0.34.1 에서 `method` 값이 `enum`/`short`/`enumitem` 으로 정리됐다). 옛 판이면 이 환경은 일반 블록으로 처리된다.
 
 ## 그림 폴더 `graphicspath:` (0.1.11)
 - 머리말의 `graphicspath: ["./", "figures/"]`(문자열 하나도 가능)를 읽는다. 그림 경로는 원고 폴더 → `graphicspath:` 의 폴더 순으로 찾고, 확장자를 생략하면 png, jpg, jpeg, svg, pdf 순으로 붙여 본다.

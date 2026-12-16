@@ -1,5 +1,15 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.34.1 / ndhmd2html 0.13.1
+
+- `:::{enumerate}` 의 `method=` 값을 `enum`(기본, `[a.]` 짧은 라벨) / `short`(항목마다 `\item[a.]`, 패키지 불필요) / `enumitem`(`label=` 키)으로 정리했다. 0.34.0 의 `short`(= `[a.]`)는 `enum` 으로 이름이 바뀌었다(`enumerate` 도 `enum` 으로 받는다). `short` 는 영숫자·로마자·한글·①·⑴ 모두 `\item[라벨]` 로 낸다. `enum` 에서 ①·⑴ 는 목록으로 바꾸지 않고 경고. 모르는 값은 경고 후 `enum`. `enum_method` 기본값도 `enum`.
+
+## ndhmd4tex 0.34.0 / ndhmd2html 0.13.0
+
+- `:::{enumerate}` / `:::{itemize}` 환경(0.33.0 내용 포함). 환경이 곧 목록이라 `\begin` 이 겹치지 않고 `opt=`/`raw=` 를 받는다. 환경 **안에서만** 머릿표 `a.` `A.` `i.` `I.` `(1)` `1)` 와 한글 `가.` `ㄱ.` `①` `⑴` 를 알아본다(환경 밖은 그대로). 첫 머릿표가 스타일과 시작 번호를 정하고(`opt=` > `{!옵션}` > 추정), 새 항목은 앞 머릿표의 다음(또는 같은 값)이며 구분 스타일이 같아야 하고 아니면 이어 쓴 줄이다. 오인되면 `{B}. Russell` 처럼 첫 글자를 중괄호로 감싼다(환경 안 모든 줄). 항목 사이 빈 줄이 있어도 한 목록, 들여쓴 줄은 같은 항목의 문단, 하위 목록은 들여쓰기(하위 라벨 목록은 첫 값 1일 때만). 안이 목록 하나뿐이 아니면 예전대로.
+- `method=`(`short` 기본 / `enumitem`). enumitem 방식은 `label=\gana*` `\jaso*` `\onum*` `\pnum*` 등 키=값으로 내고(`start=N`, `opt=` 는 덧붙음), 라벨 명령은 mapping 의 `enumitem_labels`, 기본 방식은 `enum_method`. `short` 에서 ①·⑴ 는 목록으로 바꾸지 않고 경고(저자가 `\item[①]` 로 직접 쓴다).
+- 환경 밖의 `a.`/`b.`·`가.`/`나.`·`(1)`/`(2)` 연속 줄은 `--lint` 가 환경으로 감싸라고 경고. ndhmd2html 은 `<ol type=…>` 와 글자 머릿표. sample_mapping.yaml 에 `enum_method`·`enumitem_labels` 설명 추가.
+
 ## ndhmd4tex 0.32.1 / ndhmd2html 0.11.1
 
 - `:::{description}` 안이 예전 방식의 설명 리스트(`{용어} ::  설명`) 하나뿐이면 그 목록이 곧 환경이다. 이전에는 `\begin{description}` 이 겹쳐 나가 컴파일이 깨졌다(ndhmd2html 은 `<div class="description">` 로 한 겹 더 쌌다). `opt=`/`raw=` 는 안쪽 목록의 여는 줄에 합친다(목록이 이미 `{옵션}` 을 가졌으면 그쪽을 따른다).

@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.19"
+__version__ = "0.1.20"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -876,6 +876,75 @@ def grid_table(b, ctx):
     return table_wrap("\n".join(cells), tbl["ncols"], tbl["aligns"], attrs, ctx)
 
 
+_TYPST_NUM = {"arabic": "1", "lalpha": "a", "ualpha": "A", "lroman": "i", "uroman": "I",
+              "gana": "가", "jaso": "ㄱ", "onum": "①", "pnum": "⑴"}
+
+
+def _num_pattern(style, delim):
+    """머릿표 스타일과 구분 스타일을 Typst 의 numbering 패턴으로(예: a. / (1) / 가.)."""
+    sym = _TYPST_NUM[style]
+    return {"period": sym + ".", "rparen": sym + ")", "both": "(" + sym + ")", "none": sym}[delim]
+
+
+def labeled_env(inner, ctx, name, attrs, depth=0):
+    """:::{enumerate}/:::{itemize} 안이 목록 하나뿐이면 #enum/#list 로 낸다(ndhmd4tex 0.33.0~0.34.1).
+    환경 안에서만 a. A. i. I. (1) 1) 가. ㄱ. ① ⑴ 머릿표를 알아본다. 아니면 None."""
+    if not hasattr(nd, "_parse_labeled_list"):
+        return None
+    P = nd._parse_labeled_list(inner, name if depth == 0 else None)
+    if P is None:
+        return None
+    kind, style, delim, start, items = P["kind"], P["style"], P["delim"], P["start"], P["items"]
+    method = str(attrs.get("method") or ctx.cfg.get("enum_method") or "enum").lower()
+    if method == "enumerate":
+        method = "enum"
+    if method not in ("enum", "short", "enumitem"):
+        ctx.warn("method=%r 를 모릅니다(enum, short, enumitem). enum 으로 처리합니다." % method)
+        method = "enum"
+    if kind == "enumerate" and style in ("onum", "pnum") and method == "enum":
+        # ndhmd4tex 와 같게: method=enum 에서는 ①/⑴ 를 목록으로 바꾸지 않는다.
+        ctx.warn("①/⑴ 머릿표는 method=short 또는 method=enumitem 에서만 목록이 됩니다. "
+                 "method=enum 에서는 목록으로 바꾸지 않습니다.")
+        return None
+    if kind == "enumerate":
+        opt = attrs.get("opt", "") if depth == 0 else ""
+        o, c, _s = nd._extract_brace_option(items[0]["first"])
+        if o:
+            items[0]["first"] = c
+            opt = opt or o.strip()
+        raw = nd._parse_list_opt(opt)[0] if opt else ""
+        m = re.match(r"^\(?([1aAiI])\)?([.)]?)$", raw)
+        if m:        # 단순한 라벨 지정만 해석한다(\firmlist 같은 LaTeX 명령은 무시)
+            style = {"1": "arabic", "a": "lalpha", "A": "ualpha", "i": "lroman", "I": "uroman"}[m.group(1)]
+            delim = "both" if raw.startswith("(") else ("rparen" if raw.endswith(")") else "period")
+    bodies, multi = [], False
+    for it in items:
+        parts = nd._split_item_body(it["first"], it["rest"])
+        multi = multi or sum(1 for t, _d in parts if t == "p") > 1
+        chunks = []
+        for t, data in parts:
+            if t == "p":
+                text = nd._join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
+                chunks.append(("p", para(text, ctx)))
+            else:
+                sub = labeled_env(data, ctx, None, {}, depth + 1)
+                chunks.append(("list", sub if sub is not None else blocks(data, ctx)))
+        body = ""
+        for idx, (t, x) in enumerate(chunks):
+            body += x if idx == 0 else ("\n" if t == "list" and chunks[idx - 1][0] == "p" else "\n\n") + x
+        bodies.append(body)
+    args = []
+    if kind == "enumerate":
+        if (style, delim) != ("arabic", "period"):
+            args.append('numbering: "%s"' % _num_pattern(style, delim))
+        if start != 1:
+            args.append("start: %d" % start)
+    if multi:
+        args.append("tight: false")
+    fn = "enum" if kind == "enumerate" else "list"
+    return "#%s(\n%s%s,\n)" % (fn, "".join("  %s,\n" % a for a in args), ",\n".join("  [%s]" % b for b in bodies))
+
+
 def environment(lines, ctx):
     m = nd.ENV_OPEN_RE.match(lines[0])
     name, attr_str = m.group(1), m.group(2)
@@ -900,6 +969,11 @@ def environment(lines, ctx):
         tail = " <%s>" % label_name(label)
     if name == "description" and "description" not in ctx.cfg["environments"]:
         return description_env(inner, ctx) + tail
+    if name in ("enumerate", "itemize") and name not in ctx.cfg["environments"]:
+        out = labeled_env(inner, ctx, name, attrs)
+        if out is None:
+            out = blocks(inner, ctx)          # 목록 하나뿐이 아니면 예전대로 일반 블록
+        return out + tail
     if name in ("figure", "table"):
         body = blocks(inner, ctx)
         cap = attrs.get("caption")

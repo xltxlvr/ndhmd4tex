@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.11.1"
+__version__ = "0.13.1"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -2561,6 +2561,65 @@ def bibliography_html(ctx, source_path):
             % (head, "\n".join(_bib_render(items, ctx))))
 
 
+
+_lb_label_text = nd._lb_label_text
+
+
+def _labeled_env_html(inner, ctx, name, attrs, depth=0):
+    """:::{enumerate}/:::{itemize} 안이 목록 하나뿐이면 그 목록을 그린다. 아니면 None."""
+    P = nd._parse_labeled_list(inner, name if depth == 0 else None)
+    if P is None:
+        return None
+    kind, style, delim, start = P["kind"], P["style"], P["delim"], P["start"]
+    items = P["items"]
+    if kind == "enumerate" and style in ("onum", "pnum") and \
+            str(attrs.get("method") or ctx.cfg.get("enum_method") or "enum").lower() in ("enum", "enumerate"):
+        return None          # LaTeX 쪽과 같게: method=enum 에서는 ①/⑴ 를 목록으로 만들지 않는다
+    if kind == "enumerate":
+        opt = attrs.get("opt", "") if depth == 0 else ""
+        o, _c, _s = nd._extract_brace_option(items[0]["first"])
+        if o:
+            items[0]["first"] = _c
+            opt = opt or o.strip()
+        m = re.match(r"^\(?([1aAiI])\)?([.)]?)$", nd._parse_list_opt(opt)[0] if opt else "")
+        if m:       # 단순한 라벨 지정만 해석한다(\firmlist 같은 LaTeX 명령은 무시)
+            style = {"1": "arabic", "a": "lalpha", "A": "ualpha", "i": "lroman", "I": "uroman"}[m.group(1)]
+            raw = nd._parse_list_opt(opt)[0]
+            delim = "both" if raw.startswith("(") else ("rparen" if raw.endswith(")") else "period")
+    tag = "ol" if kind == "enumerate" else "ul"
+    explicit = kind == "enumerate" and (delim != "period" or style in ("gana", "jaso", "onum", "pnum"))
+    attr = ""
+    if kind == "enumerate":
+        if not explicit:
+            attr += {"arabic": "", "lalpha": ' type="a"', "ualpha": ' type="A"',
+                     "lroman": ' type="i"', "uroman": ' type="I"'}.get(style, "")
+        if start != 1:
+            attr += ' start="%d"' % start
+        if explicit:
+            attr += ' class="enum-%s" style="list-style: none; padding-left: 0;"' % delim
+    out = ["<%s%s>" % (tag, attr)]
+    for k, it in enumerate(items):
+        parts = nd._split_item_body(it["first"], it["rest"])
+        ps = [d for t, d in parts if t == "p"]
+        multi_p = len(ps) > 1
+        chunks = []
+        for t, data in parts:
+            if t == "p":
+                text = nd._join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
+                h = flow(ctx.inl(text), ctx)
+                chunks.append("<p>%s</p>" % h if multi_p else h)
+            else:
+                sub = _labeled_env_html(data, ctx, None, {}, depth + 1)
+                chunks.append(sub if sub is not None else blocks(data, ctx))
+        mark = ""
+        if explicit:
+            mark = '<span class="enum-mark" style="display: inline-block; min-width: 2.2em;">%s</span>' % esc(
+                _lb_label_text(style, delim, start + k))
+        out.append("<li>%s%s</li>" % (mark, "\n".join(chunks)))
+    out.append("</%s>" % tag)
+    return "\n".join(out)
+
+
 def environment(lines, ctx):
     m = nd.ENV_OPEN_RE.match(lines[0])
     name, attrs = m.group(1), nd.parse_attrs(m.group(2))
@@ -2578,6 +2637,14 @@ def environment(lines, ctx):
                 idattr = ' id="%s"' % esc_attr(ctx.label(label, "env", *ctx.cur_sec)) if label else ""
                 return ('<div class="%s rtl" lang="%s" dir="rtl"%s>\n%s\n</div>'
                         % (esc_attr(lang), _rtl_code(script, ctx), idattr, body))
+    if name in ("enumerate", "itemize") and name not in ctx.cfg["environments"]:
+        h = _labeled_env_html(inner, ctx, name, attrs)
+        if h is not None:
+            return h
+        h = blocks(inner, ctx).strip()
+        tg = "ol" if name == "enumerate" else "ul"
+        if h.startswith("<%s" % tg) and h.endswith("</%s>" % tg) and h.count("<%s" % tg) == 1:
+            return h
     if name == "description" and "description" not in ctx.cfg["environments"]:
         items = nd._parse_deflist(inner)
         if items is not None:            # 긴 설명(정의 목록): 설명마다 여러 문단이 올 수 있다
