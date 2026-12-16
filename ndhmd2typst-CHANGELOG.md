@@ -1,5 +1,13 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.21 (2026-12-17)
+- ndhmd4tex 0.35.0~0.35.2 / ndhmd2html 0.14.x 의 목록 환경 변경을 따른다.
+  - 자유 라벨: `:::{enumerate method=short}` 에서 `가나다. 항목`, `(가). 항목` 처럼 표준 머릿표가 아닌 "공백 없는 8자 이하 토큰 + 마침표" 도 라벨로 읽는다. Typst 에서는 `numbering: n => ([가나다.], [(가).]).at(n - 1)` 로 낸다. 환경 옵션 `period=false` 로 마침표를 뺀다(기본 `true`). 0.35.0 의 "닫는 괄호 앞 마침표를 뺀다" 규칙은 ndhmd4tex 에서 폐기됐다.
+  - 항목 속 표·그림: 항목 뒤 빈 줄 다음에 들여쓰지 않은 표(파이프·grid)가 오면 직전 항목에 속하고 `#table` 로 나온다(환경 바로 안에서만). 항목·하위 목록 속 그림도 그대로 들어간다.
+  - `method` 와 `period` 는 하위 목록이 물려받는다.
+- 옛 ndhmd4tex(`_parse_labeled_list` 에 `free`/`lenient` 가 없는 판)와도 함께 쓸 수 있다. 그 판에서는 새 기능만 빠진다.
+- 확인: 기존 샘플 12개의 `.typ` 이 ndhmd4tex 0.34.1 과 0.35.2 에서 같다. 시험 원고(자유 라벨 두 가지, `period=false`, 항목 속 표·그림·하위 목록, 기본 방식, ①②, itemize)의 PDF 를 확인했다. 0.20 시험 원고와 `description` 시험도 0.35.2 에서 컴파일된다.
+
 ## 0.1.20 (2026-12-16)
 - ndhmd4tex 0.33.0~0.34.1 / ndhmd2html 0.13.x 의 `:::{enumerate}` / `:::{itemize}` 환경을 읽는다. 환경 **안에서만** 머릿표 `a.` `A.` `i.` `I.` `(1)` `1)` 와 한글 `가.` `ㄱ.` `①` `⑴` 를 목록으로 알아보며(환경 밖은 그대로 글), 첫 머릿표가 스타일과 시작 번호를 정한다(`opt=` > `{!옵션}` > 추정). Typst 에서는 `#enum(numbering: "a.", start: N, …)` 으로 나온다(`numbering` 패턴은 `a.` `(1)` `가.` `①` 등). 항목 사이의 빈 줄, 이어 쓴 줄, 항목 안의 둘째 문단, 하위 목록(들여쓰기)을 읽고, 둘째 문단이 있으면 `tight: false` 로 낸다. 환경 안이 목록 하나뿐이 아니면 일반 블록으로 낸다. 이전에는 "모르는 환경" 경고와 `env-enumerate` 자리표시 함수가 붙었다.
 - `opt=` 는 단순한 라벨(`a.` `(a)` `I)` 등)만 해석하고 `\firmlist` 같은 LaTeX 명령은 무시한다. `raw=` 와 `method=short|enumitem` 의 LaTeX 쪽 차이는 Typst 에 없지만, ndhmd4tex 와 같게 `method=enum`(기본)에서는 ①/⑴ 를 목록으로 바꾸지 않고 경고하며, `method=short` 나 `enumitem` 일 때만 목록으로 만든다(`method=` 또는 mapping 의 `enum_method`).

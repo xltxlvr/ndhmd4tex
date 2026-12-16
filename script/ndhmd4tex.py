@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.34.1"
+__version__ = "0.35.2"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -5734,7 +5734,10 @@ _LB_GANA = "가나다라마바사아자차카타파하"
 _LB_JASO = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"
 _LB_TOK = "[0-9]+|[A-Za-z]+|[" + _LB_GANA + "]|[" + _LB_JASO + "]"
 _LB_SYM = "①-⑳⑴-⒇"          # 원숫자 ①(U+2460)–⑳, 괄호숫자 ⑴(U+2474)–⒇
-_LB_ESC1_RE = re.compile(r"^(\s*)\{([-*+]|" + _LB_TOK + r")\}([.)])(.*)$")
+_LB_ESC1_RE = re.compile(r"^(\s*)\{([-*+]|[^{}\s\\]+)\}([.)])(.*)$")
+# method=short 의 자유 라벨: 공백 없는 8자 이하 토큰이 마침표로 끝나고 같은 줄에 본문이 이어진다.
+# `(가).` `가나다.` `Q1.` 따위. 표준 머릿표(1. a. 가. …)는 이 앞에서 먼저 걸린다.
+_LB_FREE_RE = re.compile(r"^(\s*)(?P<tok>[^\s\x01]{1,8}\.)[ \t]+(?P<rest>\S.*)$")
 _LB_ESC2_RE = re.compile(r"^(\s*)\{([-*+" + _LB_SYM + r"]|\((?:" + _LB_TOK + r")\))\}(.*)$")
 _LB_LABEL_RE = re.compile(
     r"^(\s*)(?:\((?P<t1>" + _LB_TOK + r")\)|(?P<t2>" + _LB_TOK + r")(?P<d>[.)]))(?:\s+|$)(?P<rest>.*)$")
@@ -5862,7 +5865,7 @@ def _lb_escape(lines):
     return out
 
 
-def _parse_labeled_list(lines, want=None):
+def _parse_labeled_list(lines, want=None, free=False, lenient=False):
     """환경 안쪽 줄들이 목록 하나뿐이면 구조를 돌려준다(아니면 None).
 
     want: "enumerate" | "itemize" | None(첫 머릿표가 정함). 반환:
@@ -5877,17 +5880,22 @@ def _parse_labeled_list(lines, want=None):
         return None
     ul = UL_RE.match(lines[i])
     lb = _lb_marker(lines[i]) if not ul else None
+    fr = _LB_FREE_RE.match(lines[i]) if (free and not ul and not lb) else None
     if ul:
         kind, base = "itemize", len(ul.group(1))
     elif lb:
         kind, base = "enumerate", lb[0]
+    elif fr:
+        kind, base = "enumerate", len(fr.group(1))
     else:
         return None
     if want and want != kind:
         return None
 
     style = delim = None
-    if kind == "enumerate":
+    if fr:
+        style, delim, start = "free", "free", 1
+    elif kind == "enumerate":
         tok, delim = lb[1], lb[2]
         cands = _lb_candidates(tok)
         if not cands:
@@ -5913,18 +5921,24 @@ def _parse_labeled_list(lines, want=None):
         start = 1
 
     def marker_at(line):
-        """이 목록의 새 항목이면 (들여쓰기, 본문, 값, has_space)."""
+        """이 목록의 새 항목이면 (들여쓰기, 본문, 값, has_space, 자유 라벨)."""
         if kind == "itemize":
             m = UL_RE.match(line)
             if m:
                 after = len(m.group(1)) + 1
-                return len(m.group(1)), m.group(2), None, after < len(line) and line[after] in " \t"
+                return len(m.group(1)), m.group(2), None, after < len(line) and line[after] in " \t", None
             return None
+        if style == "free":
+            m = _LB_FREE_RE.match(line)
+            if not m:
+                return None
+            tok = m.group("tok")                 # 마침표 포함. 뺄지는 period= 옵션이 정한다
+            return len(m.group(1)), m.group("rest"), None, True, tok
         mk = _lb_marker(line)
         if not mk or mk[2] != delim:
             return None
         val = dict(_lb_candidates(mk[1])).get(style)
-        return (mk[0], mk[3], val, True) if val is not None else None
+        return (mk[0], mk[3], val, True, None) if val is not None else None
 
     items = []
     prev_val = None
@@ -5937,9 +5951,9 @@ def _parse_labeled_list(lines, want=None):
             continue
         ind = len(ln) - len(ln.lstrip(" "))
         mk = marker_at(ln) if ind <= base else None
-        if mk and (kind == "itemize" or prev_val is None
+        if mk and (kind == "itemize" or style == "free" or prev_val is None
                    or mk[2] in (prev_val, prev_val + 1)):
-            items.append({"first": mk[1], "rest": [], "has_space": mk[3], "val": mk[2]})
+            items.append({"first": mk[1], "rest": [], "has_space": mk[3], "val": mk[2], "label": mk[4]})
             prev_val = mk[2]
             blank_seen = False
             continue
@@ -5947,6 +5961,9 @@ def _parse_labeled_list(lines, want=None):
             return None
         if ind > base:
             items[-1]["rest"].append((True, ln))
+        elif blank_seen and lenient:
+            # 환경 안에서는 빈 줄 뒤의 들여쓰지 않은 내용(표 등)도 직전 항목에 속한다
+            items[-1]["rest"].append((False, ln.strip()))
         elif blank_seen:
             return None                         # 목록이 끝난 뒤의 다른 내용 — 순수한 목록이 아니다
         else:
@@ -5970,7 +5987,39 @@ def _lb_nested_start(t):
     return bool(mk and any(v == 1 for _s, v in _lb_candidates(mk[1])))
 
 
-def _split_item_body(first, rest):
+def _free_pair(norm, i):
+    """norm[i] 가 자유 라벨 줄이고, 바로 다음 줄도 같은 들여쓰기의 자유 라벨 줄인가.
+    (한 줄짜리 `Dr. Kim …` 을 하위 목록으로 오인하지 않으려고 연달아 둘 이상일 때만 시작으로 본다.)"""
+    m = _LB_FREE_RE.match(norm[i][1])
+    if not m:
+        return False
+    k = i + 1                       # 바로 다음 줄(빈 줄을 건너뛰지 않는다)
+    if k >= len(norm):
+        return False
+    m2 = _LB_FREE_RE.match(norm[k][1])
+    return bool(m2) and len(m2.group(1)) == len(m.group(1))
+
+
+def _lb_free_text(label, period=True):
+    """자유 라벨의 표시 글자. period=false 면 끝의 마침표를 뺀다."""
+    if not period and label.endswith("."):
+        label = label[:-1]
+    return label
+
+
+def _pure_prefix_len(seg, free):
+    """seg(하위 목록 후보 줄들)에서 목록 하나로 온전히 읽히는 가장 긴 앞부분의 길이. 없으면 None."""
+    cands = [len(seg)] + [k for k in range(len(seg) - 1, 0, -1) if seg[k] == ""]
+    for cut in cands:
+        sub = list(seg[:cut])
+        while sub and not sub[-1].strip():
+            sub.pop()
+        if sub and _parse_labeled_list(sub, None, free) is not None:
+            return cut
+    return None
+
+
+def _split_item_body(first, rest, free=False):
     """항목 본문을 [("p", [줄들]), ("list", [줄들])] 조각으로 나눈다."""
     ind = [len(t) - len(t.lstrip(" ")) for fl, t in rest if fl and t.strip()]
     cut = min(ind) if ind else 0
@@ -5996,9 +6045,10 @@ def _split_item_body(first, rest):
             flush()
             i += 1
             continue
-        if fl and _lb_nested_start(t):
+        if fl and (_lb_nested_start(t) or (free and _free_pair(norm, i))):
             flush()
             seg = [t]
+            start_i = i
             i += 1
             while i < len(norm):
                 fl2, t2 = norm[i]
@@ -6007,13 +6057,18 @@ def _split_item_body(first, rest):
                     while k < len(norm) and not norm[k][1]:
                         k += 1
                     if k < len(norm) and norm[k][0] and (norm[k][1][:1] == " " or _lb_nested_start(norm[k][1])
-                                                         or UL_RE.match(norm[k][1]) or _lb_marker(norm[k][1])):
+                                                         or UL_RE.match(norm[k][1]) or _lb_marker(norm[k][1])
+                                                         or (free and _LB_FREE_RE.match(norm[k][1]))):
                         seg.append("")
                         i += 1
                         continue
                     break
                 seg.append(t2)
                 i += 1
+            cut = _pure_prefix_len(seg, free)
+            if cut is not None and cut < len(seg):      # 목록 뒤에 이어지는 문단은 되돌려 준다
+                seg = seg[:cut]
+                i = start_i + cut
             parts.append(("list", seg))
             continue
         para.append(t)
@@ -6022,7 +6077,7 @@ def _split_item_body(first, rest):
     return parts
 
 
-def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth=1, method=None):
+def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth=1, method=None, period=True):
     method = str(method or cfg.get("enum_method") or "enum").lower()
     if method == "enumerate":
         method = "enum"
@@ -6030,7 +6085,7 @@ def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth
         print(f"경고: method={method!r} 를 모릅니다(enum, short, enumitem). enum 으로 처리합니다.",
               file=sys.stderr)
         method = "enum"
-    P = _parse_labeled_list(lines, want)
+    P = _parse_labeled_list(lines, want, free=(method == "short"), lenient=(depth <= 1))
     if P is None:
         return None
     env = P["kind"]
@@ -6082,15 +6137,17 @@ def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth
         out.append(start_line)
     for k, it in enumerate(items):
         chunks = []
-        for kind, data in _split_item_body(it["first"], it["rest"]):
-            if kind == "p":
+        for kind, data in _split_item_body(it["first"], it["rest"], method == "short"):
+            if kind == "p" and chunks and re.match(r"\s*(\+[-=:+]{2,}|\|)", data[0]):
+                chunks.append(("p", render_blocks(data, cfg, pr).strip("\n")))     # 항목 속 표
+            elif kind == "p":
                 text = _join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
                 tex = process_inline(text, cfg, pr)
                 if not chunks and it["has_space"] and tex.startswith("[") and not explicit_labels:
                     tex = r"\relax " + tex
                 chunks.append(("p", tex))
             else:
-                sub = _render_labeled_env(data, cfg, pr, None, depth=depth + 1, method=method)
+                sub = _render_labeled_env(data, cfg, pr, None, depth=depth + 1, method=method, period=period)
                 if sub is None:
                     sub = render_blocks(data, cfg, pr).strip("\n")
                 chunks.append(("list", sub))
@@ -6100,7 +6157,12 @@ def _render_labeled_env(lines, cfg, pr, want=None, env_opt="", env_raw="", depth
                 body = tex
             else:
                 body += ("\n" if kind == "list" and chunks[idx - 1][0] == "p" else "\n\n") + tex
-        lab = f"[{_lb_label_text(P['style'], P['delim'], P['start'] + k)}]" if explicit_labels else ""
+        if explicit_labels:
+            lab_text = (process_inline(_lb_free_text(it["label"], period), cfg, pr) if it.get("label")
+                        else _lb_label_text(P["style"], P["delim"], P["start"] + k))
+            lab = f"[{{{lab_text}}}]" if "]" in lab_text else f"[{lab_text}]"   # [a] 처럼 ] 가 있으면 중괄호로 감싼다
+        else:
+            lab = ""
         out.append((rf"\item{lab} " + body).rstrip() if chunks and chunks[0][0] == "p" else rf"\item{lab}" + ("\n" + body if body else ""))
     out.append(rf"\end{{{env}}}")
     return "\n".join(out)
@@ -6170,7 +6232,8 @@ def _render_environment(lines, cfg, pr):
 
     if name in ("enumerate", "itemize") and name not in cfg["environments"]:
         r = _render_labeled_env(inner_lines, cfg, pr, name, attrs.get("opt", ""), attrs.get("raw", ""),
-                                method=attrs.get("method"))
+                                method=attrs.get("method"),
+                                period=str(attrs.get("period", "true")).lower() not in ("false", "0", "no", "off"))
         if r is not None:
             return r
         merged = _merge_description_env(render_blocks(inner_lines, cfg, pr),
@@ -6193,7 +6256,13 @@ def _render_environment(lines, cfg, pr):
         # 조용히 사라진다 — 작성자는 표가 안 떠다니는 이유를 알 수 없다.
         # 버려지는 속성이 있으면 알려준다.
         dropped = [k for k in attrs if k != "raw"]
-        if dropped:
+        if name in ("enumerate", "itemize"):
+            # 내장 환경이므로 mapping 등록 문제가 아니다: 본문이 목록으로 읽히지 않은 것이다.
+            print(f"경고: :::{{{name}}} 의 본문을 {name} 목록으로 읽지 못했습니다(머릿표 `1.` `a.` `-` 등으로 "
+                  f"시작해야 하며, method=short 가 아니면 `(가).` 같은 자유 라벨은 받지 않습니다). "
+                  f"속성 {', '.join(sorted(dropped)) or '없음'}은(는) 무시되고 본문은 일반 환경으로 처리됩니다.",
+                  file=sys.stderr)
+        elif dropped:
             print(
                 f"경고: 환경 '{name}'이(가) mapping.yaml에 등록돼 있지 않아 "
                 f"속성 {', '.join(sorted(dropped))}이(가) 무시됩니다. "

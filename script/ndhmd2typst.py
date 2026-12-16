@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.20"
+__version__ = "0.1.21"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -886,21 +886,42 @@ def _num_pattern(style, delim):
     return {"period": sym + ".", "rparen": sym + ")", "both": "(" + sym + ")", "none": sym}[delim]
 
 
-def labeled_env(inner, ctx, name, attrs, depth=0):
-    """:::{enumerate}/:::{itemize} 안이 목록 하나뿐이면 #enum/#list 로 낸다(ndhmd4tex 0.33.0~0.34.1).
-    환경 안에서만 a. A. i. I. (1) 1) 가. ㄱ. ① ⑴ 머릿표를 알아본다. 아니면 None."""
+def _nd_has(fn_name, param):
+    """ndhmd4tex 의 함수가 그 매개변수를 받는가(옛 판과 새 판을 함께 지원하려고)."""
+    import inspect
+    fn = getattr(nd, fn_name, None)
+    if fn is None:
+        return False
+    try:
+        return param in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def labeled_env(inner, ctx, name, attrs, depth=0, method=None, period=True):
+    """:::{enumerate}/:::{itemize} 안이 목록 하나뿐이면 #enum/#list 로 낸다(ndhmd4tex 0.33.0~0.35.2).
+    환경 안에서만 a. A. i. I. (1) 1) 가. ㄱ. ① ⑴ 머릿표를 알아본다. method=short 에서는
+    `가나다.` 같은 자유 라벨도 머릿표다. 아니면 None."""
     if not hasattr(nd, "_parse_labeled_list"):
         return None
-    P = nd._parse_labeled_list(inner, name if depth == 0 else None)
+    if depth == 0:
+        method = str(attrs.get("method") or ctx.cfg.get("enum_method") or "enum").lower()
+        if method == "enumerate":
+            method = "enum"
+        if method not in ("enum", "short", "enumitem"):
+            ctx.warn("method=%r 를 모릅니다(enum, short, enumitem). enum 으로 처리합니다." % method)
+            method = "enum"
+        period = str(attrs.get("period", "true")).lower() not in ("false", "0", "no", "off")
+    free = method == "short" and _nd_has("_parse_labeled_list", "free")
+    kw = {}
+    if free:
+        kw["free"] = True
+    if _nd_has("_parse_labeled_list", "lenient"):
+        kw["lenient"] = depth == 0          # 환경 바로 안에서만: 빈 줄 뒤의 들여쓰지 않은 내용(표 등)도 직전 항목에 속한다
+    P = nd._parse_labeled_list(inner, name if depth == 0 else None, **kw)
     if P is None:
         return None
     kind, style, delim, start, items = P["kind"], P["style"], P["delim"], P["start"], P["items"]
-    method = str(attrs.get("method") or ctx.cfg.get("enum_method") or "enum").lower()
-    if method == "enumerate":
-        method = "enum"
-    if method not in ("enum", "short", "enumitem"):
-        ctx.warn("method=%r 를 모릅니다(enum, short, enumitem). enum 으로 처리합니다." % method)
-        method = "enum"
     if kind == "enumerate" and style in ("onum", "pnum") and method == "enum":
         # ndhmd4tex 와 같게: method=enum 에서는 ①/⑴ 를 목록으로 바꾸지 않는다.
         ctx.warn("①/⑴ 머릿표는 method=short 또는 method=enumitem 에서만 목록이 됩니다. "
@@ -914,31 +935,41 @@ def labeled_env(inner, ctx, name, attrs, depth=0):
             opt = opt or o.strip()
         raw = nd._parse_list_opt(opt)[0] if opt else ""
         m = re.match(r"^\(?([1aAiI])\)?([.)]?)$", raw)
-        if m:        # 단순한 라벨 지정만 해석한다(\firmlist 같은 LaTeX 명령은 무시)
+        if m and style != "free":        # 단순한 라벨 지정만 해석한다(\firmlist 같은 LaTeX 명령은 무시)
             style = {"1": "arabic", "a": "lalpha", "A": "ualpha", "i": "lroman", "I": "uroman"}[m.group(1)]
             delim = "both" if raw.startswith("(") else ("rparen" if raw.endswith(")") else "period")
-    bodies, multi = [], False
+    bodies, multi, free_labels = [], False, []
+    split_kw = {"free": True} if free and _nd_has("_split_item_body", "free") else {}
     for it in items:
-        parts = nd._split_item_body(it["first"], it["rest"])
+        parts = nd._split_item_body(it["first"], it["rest"], **split_kw)
         multi = multi or sum(1 for t, _d in parts if t == "p") > 1
         chunks = []
         for t, data in parts:
-            if t == "p":
+            if t == "p" and chunks and re.match(r"\s*(\+[-=:+]{2,}|\|)", data[0]):
+                chunks.append(("p", blocks(data, ctx).strip("\n")))        # 항목 속 표
+            elif t == "p":
                 text = nd._join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
                 chunks.append(("p", para(text, ctx)))
             else:
-                sub = labeled_env(data, ctx, None, {}, depth + 1)
+                sub = labeled_env(data, ctx, None, {}, depth + 1, method, period)
                 chunks.append(("list", sub if sub is not None else blocks(data, ctx)))
         body = ""
         for idx, (t, x) in enumerate(chunks):
             body += x if idx == 0 else ("\n" if t == "list" and chunks[idx - 1][0] == "p" else "\n\n") + x
         bodies.append(body)
+        if kind == "enumerate" and style == "free":
+            lab = nd._lb_free_text(it.get("label") or "", period)
+            free_labels.append(para(lab, ctx))
     args = []
     if kind == "enumerate":
-        if (style, delim) != ("arabic", "period"):
-            args.append('numbering: "%s"' % _num_pattern(style, delim))
-        if start != 1:
-            args.append("start: %d" % start)
+        if style == "free":
+            # 항목마다 라벨이 다르다: 번호를 라벨 목록의 차례로 바꾼다.
+            args.append("numbering: n => (%s).at(n - 1)" % ", ".join("[%s]" % x for x in free_labels))
+        else:
+            if (style, delim) != ("arabic", "period"):
+                args.append('numbering: "%s"' % _num_pattern(style, delim))
+            if start != 1:
+                args.append("start: %d" % start)
     if multi:
         args.append("tight: false")
     fn = "enum" if kind == "enumerate" else "list"

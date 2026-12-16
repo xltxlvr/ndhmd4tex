@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.13.1"
+__version__ = "0.14.2"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -2565,9 +2565,17 @@ def bibliography_html(ctx, source_path):
 _lb_label_text = nd._lb_label_text
 
 
+ctx_period = [True]
+ctx_method = ["enum"]      # 하위 목록이 상위 환경의 method 를 물려받게 한다
+
+
 def _labeled_env_html(inner, ctx, name, attrs, depth=0):
     """:::{enumerate}/:::{itemize} 안이 목록 하나뿐이면 그 목록을 그린다. 아니면 None."""
-    P = nd._parse_labeled_list(inner, name if depth == 0 else None)
+    method = str(attrs.get("method") or ctx.cfg.get("enum_method") or "enum").lower() if depth == 0 else ctx_method[0]
+    ctx_method[0] = method
+    if depth == 0:
+        ctx_period[0] = str(attrs.get("period", "true")).lower() not in ("false", "0", "no", "off")
+    P = nd._parse_labeled_list(inner, name if depth == 0 else None, free=(method == "short"), lenient=(depth == 0))
     if P is None:
         return None
     kind, style, delim, start = P["kind"], P["style"], P["delim"], P["start"]
@@ -2587,7 +2595,8 @@ def _labeled_env_html(inner, ctx, name, attrs, depth=0):
             raw = nd._parse_list_opt(opt)[0]
             delim = "both" if raw.startswith("(") else ("rparen" if raw.endswith(")") else "period")
     tag = "ol" if kind == "enumerate" else "ul"
-    explicit = kind == "enumerate" and (delim != "period" or style in ("gana", "jaso", "onum", "pnum"))
+    explicit = kind == "enumerate" and (delim != "period" or style in ("gana", "jaso", "onum", "pnum", "free")
+                                        or method == "short")
     attr = ""
     if kind == "enumerate":
         if not explicit:
@@ -2599,12 +2608,14 @@ def _labeled_env_html(inner, ctx, name, attrs, depth=0):
             attr += ' class="enum-%s" style="list-style: none; padding-left: 0;"' % delim
     out = ["<%s%s>" % (tag, attr)]
     for k, it in enumerate(items):
-        parts = nd._split_item_body(it["first"], it["rest"])
+        parts = nd._split_item_body(it["first"], it["rest"], method == "short")
         ps = [d for t, d in parts if t == "p"]
         multi_p = len(ps) > 1
         chunks = []
         for t, data in parts:
-            if t == "p":
+            if t == "p" and chunks and re.match(r"\s*(\+[-=:+]{2,}|\|)", data[0]):
+                chunks.append(blocks(data, ctx))                    # 항목 속 표
+            elif t == "p":
                 text = nd._join_wrapped_lines(data[0].strip(), [x.strip() for x in data[1:]]).replace("\x01", "")
                 h = flow(ctx.inl(text), ctx)
                 chunks.append("<p>%s</p>" % h if multi_p else h)
@@ -2614,7 +2625,7 @@ def _labeled_env_html(inner, ctx, name, attrs, depth=0):
         mark = ""
         if explicit:
             mark = '<span class="enum-mark" style="display: inline-block; min-width: 2.2em;">%s</span>' % esc(
-                _lb_label_text(style, delim, start + k))
+                nd._lb_free_text(it["label"], ctx_period[0]) if it.get("label") else _lb_label_text(style, delim, start + k))
         out.append("<li>%s%s</li>" % (mark, "\n".join(chunks)))
     out.append("</%s>" % tag)
     return "\n".join(out)

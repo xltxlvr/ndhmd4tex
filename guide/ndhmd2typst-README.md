@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.20 (시제품)
+# ndhmd2typst 0.1.21 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -116,12 +116,14 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 용어 모양(굵게, 내어쓰기 간격)은 Typst 기본이다. 바꾸려면 `원고_style.typ` 의 `style` 안, `body` 앞에 `set terms(hanging-indent: 3em)` 처럼 쓴다.
 - `opt=`, `raw=` 는 LaTeX 의 `\begin{description}[…]` 용이라 Typst 출력에서는 쓰지 않는다.
 
-## 머릿표 목록 `enumerate` / `itemize` 환경 (0.1.20)
+## 머릿표 목록 `enumerate` / `itemize` 환경 (0.1.20, 0.1.21)
 - `:::{enumerate}` 안에서만 머릿표 `a.` `A.` `i.` `I.` `(1)` `1)` 와 한글 `가.` `ㄱ.` `①` `⑴` 를 목록으로 읽는다(환경 밖의 `a.` 줄은 그냥 글이다). 첫 머릿표가 스타일과 시작 번호를 정하고(`C.` 로 시작하면 3부터), 이어지는 항목은 앞 머릿표의 다음 값이어야 한다. 오인되면 `{B}. Russell` 처럼 첫 글자를 중괄호로 감싼다.
 - Typst 에서는 `#enum(numbering: "a.", start: 3, …)` 로 나온다. 항목 안의 둘째 문단과 들여쓴 하위 목록(하위 라벨 목록은 첫 값이 1일 때만)도 읽는다. `:::{itemize}` 도 같은 방식으로 `#list(…)`.
 - `opt=`(또는 첫 항목 앞 `{!옵션}`)는 `a.`, `(a)`, `I)` 처럼 단순한 라벨만 해석한다. `raw=` 와 LaTeX 명령은 무시한다.
 - ①/⑴ 는 ndhmd4tex 와 같게 `method=short` 나 `method=enumitem`(또는 mapping 의 `enum_method`)일 때만 목록이 되고, 기본(`enum`)에서는 목록으로 바꾸지 않고 경고한다.
-- ndhmd4tex 0.33.0 이상이 필요하다(0.34.1 에서 `method` 값이 `enum`/`short`/`enumitem` 으로 정리됐다). 옛 판이면 이 환경은 일반 블록으로 처리된다.
+- 자유 라벨(0.1.21, ndhmd4tex 0.35.0 이상): `method=short` 에서는 표준 머릿표가 아니어도 "공백 없는 8자 이하 토큰 + 마침표 + 공백 + 본문" 이 라벨이다(`가나다. 항목`, `(가). 항목`). 항목마다 라벨이 다르므로 `#enum(numbering: n => ([가나다.], [(가).]).at(n - 1), …)` 로 낸다. 마침표를 빼려면 환경 옵션 `period=false`(기본 `true`). 줄바꿈은 들여써서 잇고, 라벨로 오인되면 `{합니다}. …` 처럼 첫 글자를 중괄호로 감싼다. 하위 목록은 표준 머릿표 `1`이거나 자유 라벨이 두 줄 이상 연달을 때만 시작한다.
+- 항목 속 표·그림(0.1.21, ndhmd4tex 0.35.2 이상): 항목 뒤 빈 줄 다음에 들여쓰지 않은 표(파이프·grid)가 와도 직전 항목에 속한다(환경 바로 안에서만). 항목·하위 목록 속 그림(`![]()`)도 그대로 들어간다.
+- ndhmd4tex 0.33.0 이상이 필요하다(0.34.1 에서 `method` 값이 `enum`/`short`/`enumitem` 으로 정리됐고 0.35.x 에서 자유 라벨과 항목 속 표가 더해졌다). 옛 판이면 그 기능만 빠지고(자유 라벨은 글자로 남는다) 나머지는 같다. 0.33.0 보다 옛 판이면 이 환경은 일반 블록으로 처리된다.
 
 ## 그림 폴더 `graphicspath:` (0.1.11)
 - 머리말의 `graphicspath: ["./", "figures/"]`(문자열 하나도 가능)를 읽는다. 그림 경로는 원고 폴더 → `graphicspath:` 의 폴더 순으로 찾고, 확장자를 생략하면 png, jpg, jpeg, svg, pdf 순으로 붙여 본다.

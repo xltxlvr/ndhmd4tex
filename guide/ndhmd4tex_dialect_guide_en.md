@@ -2764,6 +2764,24 @@ first closing one.
     | `short` | `\item[가.]` — the marker as each item's argument | nothing |
     | `enumitem` | `[label=\gana*.]` (`start=N`) | enumitem and dhucs-enumitem loaded by the author |
 
+    **Free labels under `method=short`** (0.35.0): besides the standard markers, a line start
+    of "a space-free token of at most 8 characters + period + space + text" is a label. Whether
+    the period belongs to the label is set by the environment option **`period=true|false`**
+    (default `true`): `가나다. item` gives `\item[가나다.]` with `period=true` and
+    `\item[가나다]` with `period=false`; `(가). item` gives `\item[(가).]` / `\item[(가)]`.
+    `period` applies to free labels only (standard markers such as `a.` always give `\item[a.]`)
+    and is meaningful only with `method=short`. A label containing `]` (`[a]`) is wrapped in
+    braces: `\item[{[a]}]`. Free labels have no sequence check, so false positives are limited
+    by rules: (1) text must follow on the same line (a line that is just `합니다.` continues the
+    item); (2) wrap continuation lines with **indentation** — an unindented line that looks like
+    a label starts a new item; if one slips through, wrap its first token in braces,
+    `{합니다}. 그러나` (the braces are removed and the line continues the item); (3) write
+    sub-lists indented; one starts only at a standard marker of 1 (`a.` `1.` `가.`) or at **two or
+    more consecutive** free-label lines, so a single `Dr. Kim …` paragraph is not a sub-list.
+    `enum` and `enumitem` do not take free labels. Inside the environment, content after a blank
+    line belongs to the previous item even when not indented (tables, say), and a table inside an
+    item (grid `+---+` or pipe `|`) is typeset as a table (0.35.2).
+
     `short` handles every marker (alphanumeric, Roman, Hangul, ①, ⑴) the same way but
     gives up automatic numbering and `\ref`. Under `enum`, `①`/`⑴` cannot be written as a
     short label, so they are **not turned into a list** (a warning is printed) and stay as
