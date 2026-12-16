@@ -352,12 +352,13 @@ wrap_env: wrapstuff
 # 리스트형이라 전체 교체 — 직접 정의한 환경을 더하려면 기본 둘도 함께 적을 것.
 # dblfloat_envs: [figure, table]
 
-# :::{enumerate} 환경이 라벨을 내는 방식. short(기본)는 enumerate 패키지식 짧은 라벨
-# `[a.]` `[가.]`(memoir 는 내장, oblivoir 도 된다). enumitem 은 `[label=\alph*.]`
-# 처럼 enumitem 의 키=값 문법으로 내며 \usepackage{enumitem} 은 저자 몫이다.
-# 환경마다 :::{enumerate method="enumitem"} 로 고를 수도 있다. short 에서 ①·⑴ 머릿표는
-# 목록으로 바꾸지 않는다(\item[①] 로 직접 쓸 것).
-# enum_method: short
+# :::{enumerate} 환경이 라벨을 내는 방식.
+#   enum(기본)  `\begin{enumerate}[a.]` — enumerate 패키지식 짧은 라벨(memoir 는 내장, oblivoir 도 된다)
+#   short       `\item[a.]` — 항목마다 머릿표를 \item 의 인자로(패키지 불필요, 자동 번호·\ref 포기)
+#   enumitem    `[label=\alph*.]` — enumitem 의 키=값(\usepackage{enumitem} 은 저자 몫)
+# 환경마다 :::{enumerate method="short"} 로 고를 수도 있다. enum 에서 ①·⑴ 머릿표는 목록으로
+# 바꾸지 않는다(short 나 enumitem 을 쓸 것).
+# enum_method: enum
 # enumitem 방식에서 스타일별로 쓰는 라벨 명령(별표 포함). 기본값은 아래와 같고,
 # 바꿀 것만 적으면 된다. 한글 넷은 dhucs-enumitem 의 명령이다.
 # enumitem_labels:
