@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.35.2"
+__version__ = "0.35.3"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -6175,6 +6175,8 @@ def _merge_description_env(tex, opt, raw, env="description"):
     b, e = rf"\begin{{{env}}}", rf"\end{{{env}}}"
     if not (t.startswith(b) and t.endswith(e)):
         return None
+    # 빈 줄로 갈라진 예전 방식 항목들은 목록이 여럿으로 나온다 — 사이에 다른 내용이 없으면 하나로 잇는다.
+    t = re.sub(re.escape(e) + r"\s*" + re.escape(b) + r"(?!\[)", "\n", t)
     depth = 0
     for m in re.finditer(re.escape(b) + "|" + re.escape(e), t):
         depth += 1 if m.group(0) == b else -1

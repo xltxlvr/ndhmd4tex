@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.14.2"
+__version__ = "0.14.3"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -2667,6 +2667,7 @@ def environment(lines, ctx):
             return "\n".join(out)
     if name == "description" and "description" not in ctx.cfg["environments"]:
         html = blocks(inner, ctx).strip()
+        html = re.sub(r"</dl>\s*<dl>", "\n", html)       # 빈 줄로 갈라진 예전 방식 항목들을 하나로
         # 안쪽이 설명 리스트 하나뿐이면 그것이 곧 이 환경이다(div 로 한 겹 더 싸지 않는다).
         if html.startswith("<dl>") and html.endswith("</dl>") and html.count("<dl>") == 1:
             return html
