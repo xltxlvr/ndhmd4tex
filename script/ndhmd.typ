@@ -303,6 +303,8 @@
   chapters: false,      // toplevel: chapter/part 일 때 true: 장 제목, 장별 번호(그림·표·수식), 제목 쪽
   quote-margin: 2.5em,  // 인용문 좌우 여백: LaTeX 의 quote 처럼 (본문 글자 크기 기준)
   code-gap: 1.2em,      // 코드 블록(verbatim) 위아래 간격(코드 글자 크기 기준, 약 10pt). 본문과 구별되도록 살짝만 띄운다
+  list-gap: 0.4em,      // 목록(itemize, enumerate, description) 앞뒤에 문단 간격 말고 더 두는 간격(본문 글자 크기 기준, 합쳐서 약 10pt)
+  item-extra: 0.1,      // 목록 항목 사이를 행 간격(기준선 간격)의 이만큼 더 벌린다. 0 이면 본문 문단 간격과 같다
   first-indent: auto,   // true: 제목 뒤 첫 문단도 들여쓴다, false: 이어지는 문단만(LaTeX, oblivoir 모두 이쪽). auto: false
   lang: "ko",           // "ko" | "en": 요약/Abstract, 그림/Figure, 날짜 표기 따위가 따라 바뀐다
   labels: (:),          // 낱말만 따로 바꿀 때: (abstract: [초록], figure: [Fig.])
@@ -403,5 +405,20 @@
   show regex("\p{Latin}+"): set text(lang: "en")
   show raw: set text(hyphenate: false)
   show raw.where(block: true): it => block(above: code-gap, below: code-gap, it)
+  // 목록: 항목 사이는 문단 간격에 (기준선 간격 × item-extra) 를 더하고, 맨 바깥 목록의 앞뒤는 list-gap 만큼 더 띄운다.
+  // 안쪽 목록은 앞뒤 간격 없이 그 항목 안에 붙는다.
+  let item-gap = gap + item-extra * (1em + gap)
+  set list(spacing: item-gap)
+  set enum(spacing: item-gap)
+  set terms(spacing: item-gap)
+  let outer(it) = block(above: gap + list-gap, below: gap + list-gap, {
+    show list: x => x
+    show enum: x => x
+    show terms: x => x
+    it
+  })
+  show list: outer
+  show enum: outer
+  show terms: outer
   body
 }
