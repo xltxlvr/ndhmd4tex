@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.22"
+__version__ = "0.1.23"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -591,12 +591,15 @@ def inline(text, ctx):
         term = m.group(2) or shown
         return P(index_entry(shown, term, ctx))
 
+    # 서식 규칙은 소스 줄 경계를 넘지 못한다(ndhmd4tex 0.36.0): 줄 경계 표지 \x02 앞에 개행을 두어 `.` 이 걸리지 않게 한다
+    text = text.replace("\x02", "\n\x02")
     # 강조 표지를 색인보다 먼저: **[[용어]]** 처럼 겹친 것은 안쪽을 다시 처리한다
     for rule in list(ctx.cfg.get("extra_inline") or []) + list(ctx.cfg["inline"]):
         name = str(rule.get("name", "inline"))
 
         def apply(m, name=name, rule=rule):
             groups = [g or "" for g in m.groups()] or [m.group(0)]
+            groups = [g.replace("\n\x02", "") for g in groups]
             bodies = [finish(local.restore(inline_keep(g, ctx))) for g in groups]
             if name == "bold_italic":
                 return P(call("strong", body="#emph[%s]%s" % (bodies[0], END)))
@@ -617,8 +620,9 @@ def inline(text, ctx):
             text = re.sub(rule["pattern"], apply, text)
         except re.error:
             ctx.warn("인라인 규칙 '%s' 의 pattern 을 읽지 못했습니다." % name)
+    text = text.replace("\n\x02", "")          # 줄 경계 표지를 되돌린다(앞의 공백 하나가 남는다)
     text = nd.INDEX_RE.sub(index, text)
-    return local.restore(plain_text(text, ctx, local))
+    return local.restore(plain_text(text, ctx, local)).replace("\x02", "")
 
 
 def plain_text(text, ctx, local):
@@ -644,7 +648,7 @@ def join_lines(first, rest):
         s = seg.strip()
         out += s
         if i < len(segs) - 1:
-            out += "\n" if nd._BLOCK_PLACEHOLDER_ONLY_RE.match(s) else (BR if seg.endswith("  ") else " ")
+            out += "\n" if nd._BLOCK_PLACEHOLDER_ONLY_RE.match(s) else (BR if seg.endswith("  ") else " ") + "\x02"   # \x02: 소스 줄 경계
     return out
 
 

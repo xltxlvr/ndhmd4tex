@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.14.3"
+__version__ = "0.15.0"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -925,6 +925,7 @@ def _inline(text, ctx, local):
     if cfg.get("ellipsis"):
         text = re.sub(r"\.\.\.", lambda m: P("…"), text)
 
+    text = text.replace("\x02", "\n")          # 서식 규칙이 소스 줄 경계를 넘지 못하게
     for rule in list(cfg.get("extra_inline", []) or []) + list(cfg["inline"]):
         name = str(rule.get("name", "inline"))
         tmpl = _INLINE_HTML.get(name) or '<span class="%s">%%s</span>' % esc_attr(name)
@@ -936,6 +937,7 @@ def _inline(text, ctx, local):
             text = re.sub(rule["pattern"], _apply, text)
         except re.error:
             ctx.warn(f"인라인 규칙 '{name}' 의 pattern 을 읽지 못해 건너뜁니다.")
+    text = text.replace(" \n", " ")
 
     if tmode in ("pandoc", "multimarkdown"):
         text = nd._SUB_CLOSED_RE.sub(lambda m: P("<sub>%s</sub>" % esc(m.group(1))), text)
@@ -947,7 +949,7 @@ def _inline(text, ctx, local):
         text = text.replace("~", P(esc(wd)))
     else:
         text = text.replace("~", P("&#160;"))        # LaTeX 의 줄바꿈 없는 공백
-    return local.restore(esc(text))
+    return local.restore(esc(text)).replace("\x02", "")
 
 
 # --------------------------------------------------------------------------
@@ -1811,7 +1813,7 @@ def _join_lines(first, rest):
             if nd._BLOCK_PLACEHOLDER_ONLY_RE.match(s):
                 out += "\n"
             else:
-                out += BR if seg.endswith("  ") else " "
+                out += (BR if seg.endswith("  ") else " ") + "\x02"      # \x02: 소스 줄 경계(서식이 못 넘는다)
     return out
 
 

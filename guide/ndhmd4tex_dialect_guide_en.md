@@ -16,8 +16,7 @@ preamble+: |
 This document is a reference guide to the markdown → LaTeX conversion syntax
 recognized by `ndhmd4tex.py`. It diverges from standard Pandoc markdown in
 several places, so be sure to check the sections on **smart quotes**,
-**list continuation**, **description lists (`::`)**, and **custom
-environments (`:::`)** before relying on them.
+**list continuation**, **description lists (`::`)**, and **custom environments (`:::`)** before relying on them.
 
 > **Note on Korean-specific features**: this tool was originally built for
 > editing Korean-language books, so a few sections (quote handling, the Josa
@@ -67,8 +66,7 @@ platform default is used instead.
 **Console output comes in two flavors.** `--verbose` (the default, no need
 to type it) is exactly what's described above — with `--pdf`-family flags
 or `--latexmk`, the compiler's own log (the command line, xelatex/latexmk's
-progress) streams straight to the screen. **`--brief` hides that compiler
-log and shows only the essentials** — "컴파일합니다: (the actual command
+progress) streams straight to the screen. **`--brief` hides that compiler log and shows only the essentials** — "컴파일합니다: (the actual command
 line)"/"PDF를 엽니다: ..."
 and the like — except when compilation fails, in which case the hidden log
 is shown after all (being quiet and leaving no clue on failure are two
@@ -88,8 +86,7 @@ prefix — "what this tool said" and "what the compiler said" stay
 distinguishable. `--help`/`--version` output has no prefix either, to keep
 the standard help/version format intact.
 
-Input files are decoded as **UTF-8 first, falling back to `cp949` and then
-`euc-kr`** — `.txt` manuscripts written on a Korean Windows system are
+Input files are decoded as **UTF-8 first, falling back to `cp949` and then `euc-kr`** — `.txt` manuscripts written on a Korean Windows system are
 commonly cp949. A warning is printed whenever the fallback is used, so if the
 text comes out garbled, name the encoding with `--encoding` or re-save the
 file as UTF-8. The same rule applies to `{{included}}` files and `setup:`
@@ -124,8 +121,7 @@ eye.
 python3 ndhmd4tex.py input.md --dump-mapping
 ```
 
-Give both `--dump-meta` and `--dump-mapping` together and they print **in
-that order** (meta first, then mapping) to the console, and exit — either
+Give both `--dump-meta` and `--dump-mapping` together and they print **in that order** (meta first, then mapping) to the console, and exit — either
 one alone, or both together, skips the actual conversion. Each one's
 output ends with a `====== end of meta =======` or `====== end of
 mapping =======` line, so when viewing both at once it's clear at a
@@ -141,8 +137,7 @@ The base header is looked for in this order:
    principle by which `--config` beats the front matter's `mapping:`).
 2. The document's own `setup:` (section 21).
 3. The file given as `--default FILE`, or (if not given) `ndhmd-default.nmd`
-   — first in the **current working directory**, then in the **directory
-   holding the program**. This file is meant to ship alongside the script.
+   — first in the **current working directory**, then in the **directory holding the program**. This file is meant to ship alongside the script.
    A PyInstaller executable looks in slightly different places (see just
    below).
 4. If none of those exist, it falls back to a bare `\documentclass{book}` as
@@ -192,8 +187,7 @@ python3 ndhmd4tex.py doc.md -d company-style.nmd       # already has an extensio
 
 `--default NONE` (exactly uppercase) is a far stronger, entirely different
 instruction from the above. It isn't just "put nothing in the
-default-header slot" — it means **don't build a document wrapper at all,
-just convert the markdown body to a LaTeX fragment.** No `\documentclass`,
+default-header slot" — it means **don't build a document wrapper at all, just convert the markdown body to a LaTeX fragment.** No `\documentclass`,
 no `\begin{document}`/`\end{document}`.
 
 A typical use case: a co-author already manages `main.tex` through pandoc,
@@ -216,8 +210,7 @@ The result **doesn't compile on its own** — there's no document wrapping
 it. It's meant to be spliced into another document via `{{tex:fragment.tex}}`,
 or wrapped by hand with your own preamble.
 
-**Only the "document structure" is dropped — "how markup gets translated"
-is untouched.** These are two different layers.
+**Only the "document structure" is dropped — "how markup gets translated" is untouched.** These are two different layers.
 
 - **Dropped (automatically)**: `title`, `class`, `preamble`, `author`,
   `date`, `setup:`, `maketitle`, `tocloft`. These keys are only ever read
@@ -349,8 +342,7 @@ python3 ndhmd2html.py sub/ch1.md --inherit-meta main.md
 ### 1.2. Sharing configuration files between documents
 
 `mapping.yaml` files and `setup:` header files exist to be shared across
-manuscripts, so when one cannot be found near the document, a set of **shared
-resource directories** is searched.
+manuscripts, so when one cannot be found near the document, a set of **shared resource directories** is searched.
 
 The order is as follows; the nearest match always wins.
 
@@ -397,13 +389,11 @@ mapping: [common.yaml, project-specific.yaml]
 
 Merging follows two different rules depending on the key:
 
-- **Every ordinary key except `extra_inline` follows exactly the same
-  rule as `setup: [a, b]` — the later file wins.** If both `common.yaml`
+- **Every ordinary key except `extra_inline` follows exactly the same rule as `setup: [a, b]` — the later file wins.** If both `common.yaml`
   and `project-specific.yaml` define `headings:`, `project-specific.yaml`'s
   wins. This matches the override convention used throughout this
   dialect's front matter (later, more specific settings win).
-- **`extra_inline` is the one exception — it's concatenated across every
-  file instead.** Applying the "later wins" rule here would let
+- **`extra_inline` is the one exception — it's concatenated across every file instead.** Applying the "later wins" rule here would let
   `project-specific.yaml`'s `extra_inline` wipe out `common.yaml`'s
   entirely, defeating the whole point of splitting extension rules across
   files to use them together. So this key alone is combined rather than
@@ -473,8 +463,7 @@ python3 ndhmd4tex.py --search-resource article.nmd  # current directory + every 
 - **It also shows where `ndhmd-default.nmd` actually comes from.** It walks
   the full search order from 1.1 (working directory → program directory →
   resource directories → the copy bundled inside the executable) and lists
-  every one that is found, in that order. If more than one exists, **the
-  first listed is the one actually used.** Even the bundled copy inside an
+  every one that is found, in that order. If more than one exists, **the first listed is the one actually used.** Even the bundled copy inside an
   exe is located precisely, so you can see which temporary directory it
   resolves to.
 - Given a filename, it does **not stop at the first match**; it searches the
@@ -482,8 +471,7 @@ python3 ndhmd4tex.py --search-resource article.nmd  # current directory + every 
   found. This is for the moment when the same name exists in more than one
   place and it's unclear which one is actually being used — confirming that
   `setup:` or `mapping:` is quietly picking up a different file than
-  intended. **Given a bare name with no path, it also searches the shared
-  resource directories recursively**, listing same-named files in
+  intended. **Given a bare name with no path, it also searches the shared resource directories recursively**, listing same-named files in
   subdirectories too, in shallow-to-deep order — this shows exactly where
   the one `mapping:`/`setup:` actually picks (the shallowest one) sits
   relative to the others. **Naming `ndhmd-default.nmd` specifically** also
@@ -522,8 +510,7 @@ python3 ndhmd4tex.py --guide=ndhmd4tex_dialect_guide_en   # the English edition 
 
 ### 1.3. `--lint` — checking for common markup mistakes
 
-A handful of mistakes in this dialect **produce no error and simply yield
-something else**: the conversion succeeds, a PDF comes out, and a list has
+A handful of mistakes in this dialect **produce no error and simply yield something else**: the conversion succeeds, a PDF comes out, and a list has
 quietly collapsed into a paragraph or the footnotes have multiplied. Those are
 hard to spot by eye. `--lint` skips the conversion and looks only for those.
 
@@ -560,8 +547,7 @@ is found, which makes it usable as a check step in a Makefile or script.
 
 The first two matter most. When the YAML breaks, `class`, `setup` and
 `mapping` all stop taking effect while the conversion still succeeds, so
-nothing announces the problem. The usual cause is **a tab that came along
-when a preamble was pasted in from a LaTeX editor** — over there a tab is
+nothing announces the problem. The usual cause is **a tab that came along when a preamble was pasted in from a LaTeX editor** — over there a tab is
 just whitespace and shows no sign of itself.
 
 **`{{include}}`d files are checked too** (one level, as in section 20). For a
@@ -576,8 +562,7 @@ book.md (+포함 2개): 오류 1건, 경고 1건
 ```
 
 The files are not merged into one buffer first — that would make the line
-numbers useless. Each is checked on its own, except that **footnote
-definitions are pooled across all of them**: a reference in the master with
+numbers useless. Each is checked on its own, except that **footnote definitions are pooled across all of them**: a reference in the master with
 its definition in an included file is entirely normal, and checking the files
 in isolation would report every one of those as undefined.
 
@@ -597,8 +582,7 @@ python3 ndhmd4tex.py book.md --pandoc --pdfxe
 
 The order of operations is:
 
-1. The front matter is split off and set aside. **Only the body goes to
-   pandoc** — hand it the front matter and pandoc interprets it as its own
+1. The front matter is split off and set aside. **Only the body goes to pandoc** — hand it the front matter and pandoc interprets it as its own
    metadata, which collides with the `preamble` and `setup:` machinery here.
 2. `{{file}}` transclusion (section 20) is resolved **first**, producing one
    flat body. pandoc does not know that syntax, so it has to be merged
@@ -764,9 +748,7 @@ python3 ndhmd4tex.py book.md --syncinfo --pdfxe
   different program (or pointed at a non-standard install location) via
   an `ndhmdsync.ini` config file — see `ndhmdsync.ini.example`. See
   `ndhmdsync.py --help` for usage.
-- **A document with no `.nmdsync` but a `.synctex.gz`/`.synctex` file
-  (i.e. plain LaTeX compiled directly, never touched by `ndhmd4tex.py`)
-  can use the same inverse-search setup too.** When `ndhmdsync.py` can't
+- **A document with no `.nmdsync` but a `.synctex.gz`/`.synctex` file (i.e. plain LaTeX compiled directly, never touched by `ndhmd4tex.py`) can use the same inverse-search setup too.** When `ndhmdsync.py` can't
   find `.nmdsync`, it checks for `.synctex.gz`/`.synctex`; if one exists,
   it gives up on tracing back to markdown and opens the `.tex` file
   itself at that line instead — via the command in `ndhmdsync.ini`'s
@@ -908,8 +890,7 @@ latexmkoption: "-xelatex -synctex=1"
   for terminal input the moment something goes wrong.
 - `latexmk`'s real syntax uses a single dash (`-xelatex`), but it also
   tolerates a double dash (`--xelatex`) — confirmed by actually testing
-  it, a quirk of Perl's `Getopt::Long`. There is, however, **no such
-  option for biber** — neither `-biber` nor `--biber` exists; `latexmk`
+  it, a quirk of Perl's `Getopt::Long`. There is, however, **no such option for biber** — neither `-biber` nor `--biber` exists; `latexmk`
   rejects both as unknown. Biber use is auto-detected instead: if
   biblatex has produced a `.bcf` file, `latexmk` picks biber over bibtex
   on its own.
@@ -919,9 +900,7 @@ latexmkoption: "-xelatex -synctex=1"
 - `--pdf`/`--pdfxe`/`--pdflua`/`--latexmk` are mutually exclusive (can't
   combine them).
 
-**If front matter has `latexmkoption:` but not `compileoption:`,
-`--pdf`/`--pdfxe`/`--pdflua` alone will invoke `latexmk` automatically —
-no need to also pass `--latexmk`.** The document itself now carries the
+**If front matter has `latexmkoption:` but not `compileoption:`, `--pdf`/`--pdfxe`/`--pdflua` alone will invoke `latexmk` automatically — no need to also pass `--latexmk`.** The document itself now carries the
 meaning "I compile with `latexmk`" — the engine follows whatever was
 picked on the command line (`--pdfxe` → `-pdfxe`, `--pdf` → `-pdf`,
 `--pdflua` → `-pdflua`), with `latexmkoption:`'s value appended after it.
@@ -936,13 +915,11 @@ python3 ndhmd4tex.py book.md --pdfxe
 #   latexmk -pdfxe -synctex=1 -interaction=nonstopmode book.tex
 ```
 
-The `-synctex=1` examples in this section are still useful **when you
-want SyncTeX on its own, without `--syncinfo`**. If you're also using
+The `-synctex=1` examples in this section are still useful **when you want SyncTeX on its own, without `--syncinfo`**. If you're also using
 `--syncinfo`, you don't need to add it by hand — as described in 1.5, it
 gets appended automatically (or left as-is if you already set it).
 
-If `compileoption:` is present (even with an empty value — **merely
-having the key counts**), this auto-switch doesn't happen — that document
+If `compileoption:` is present (even with an empty value — **merely having the key counts**), this auto-switch doesn't happen — that document
 is still treated as using `ksruncltex`. A document with neither key keeps
 working exactly as it always has, through `ksruncltex`. Explicitly typing
 `--latexmk` (with or without a value) behaves exactly as described above,
@@ -1163,20 +1140,17 @@ body...
   off simply don't appear.
 - The order is always fixed: `\maketitle` → `\tableofcontents` →
   `\listoffigures` → `\listoftables`.
-- **`asterisk: true` only means something when `class` is `memoir` or
-  `oblivoir`.** Those two classes give `\tableofcontents*` its real meaning —
+- **`asterisk: true` only means something when `class` is `memoir` or `oblivoir`.** Those two classes give `\tableofcontents*` its real meaning —
   "don't list this table of contents as an entry of itself" (a feature of
   memoir's `\newlistof` macro). Standard classes like `article`/`report`/`book`
   have no starred variant of these commands at all, so emitting
-  `\tableofcontents*` there **still compiles, but the `*` isn't consumed as
-  part of the command — it's typeset as a literal character on the TOC page**
+  `\tableofcontents*` there **still compiles, but the `*` isn't consumed as part of the command — it's typeset as a literal character on the TOC page**
   (a pitfall confirmed by actually compiling and inspecting the output). Using
   `asterisk: true` outside those two classes prints a warning but doesn't
   block the build — a custom class might define its own starred variant.
 - Both keys are inherited through `setup:` like any other front matter key.
 
-**This feature is convenient for a casual piece of writing or a single
-simple article, but can be a trap for book-length work.** `\maketitle`
+**This feature is convenient for a casual piece of writing or a single simple article, but can be a trap for book-length work.** `\maketitle`
 just stamps out one plain title page — oblivoir/memoir separately provide
 a `titlingpage` environment for a much more deliberate title page, and
 this feature never touches that. A manuscript running to book length
@@ -1282,8 +1256,7 @@ controls inserted by editors (LRM, RLM, …) are removed.
     only its RTL runs are wrapped inline — so a Korean sentence that merely
     begins with a Hebrew word is not mistaken for an RTL paragraph.
 - A block becomes `\begin{hebrew}` with `polyglossia` and
-  `\begin{otherlanguage}{hebrew}` with `babel`, and **letters of that script
-  inside it are not wrapped again.** `primitive` has no paragraph-level RTL, so
+  `\begin{otherlanguage}{hebrew}` with `babel`, and **letters of that script inside it are not wrapped again.** `primitive` has no paragraph-level RTL, so
   it makes no blocks (the environment passes through under its own name with a
   warning, and runs are wrapped inline).
 - **The Arabic block is `\begin{Arabic}` under polyglossia** (capital A,
@@ -1453,10 +1426,7 @@ bibliography:
 ###### Level 6
 ```
 
-- Default mapping (levels 1–6): `chapter, section, subsection,
-  subsubsection, paragraph, subparagraph`. **The `article` class has no
-  `\chapter`, so when using `article` you must set `toplevel: section` (or
-  `part`) in the front matter so that level 1 starts at `\section`.**
+- Default mapping (levels 1–6): `chapter, section, subsection, subsubsection, paragraph, subparagraph`. **The `article` class has no `\chapter`, so when using `article` you must set `toplevel: section` (or `part`) in the front matter so that level 1 starts at `\section`.**
 - `{...}` attributes after a heading:
   - `unnumbered` or `*` → an unnumbered heading (`\section*`, etc.)
   - `label=name` or `#name` → automatically inserts `\label{name}`
@@ -1494,8 +1464,7 @@ Blank lines separate paragraphs.
 ### 4.1. `||` — joining without a paragraph break
 
 In Korean, a paragraph that starts with a particle (`라고 말하기 시작했다.`), or
-one that continues after a list or a display, must be set **without an
-indent**. Instead of writing `\noindent` by hand, put a line containing only
+one that continues after a list or a display, must be set **without an indent**. Instead of writing `\noindent` by hand, put a line containing only
 `||`.
 
 ```markdown
@@ -1575,6 +1544,8 @@ Second line
 | `__sans serif bold__` | `\textsf{\textbf{...}}` (0.27.0) |
 | `^^dot emphasis^^` | `\dotemph{...}` (traditional "emphasis dots" used in Korean typesetting; requires `\dotemph` to be defined in `preamble`) |
 | `` `inline code` `` | `\texttt{...}` (contents are auto-escaped) |
+
+**Formatting only applies within one source line** (0.36.0). If the opening and closing marks of `*` `**` `~~` `_` `^^` sit on different source lines they do not pair, and the marks stay as literal characters. With `예를*들면⏎이것은 별표*이다.` split across two lines, both stars are plain `*`; written on one line it becomes `예를\emph{들면 이것은 별표}이다.`. To keep a styled stretch across a line break, wrap each line separately or write it on one line. (Math `$…$`, links `[…](…)` and the like can still span lines as before.) `--lint` reports formatting marks that cross a line break. The rule that `_` right after a word character is not formatting (the `snake_case` guard) is still needed within a single line, so it stays.
 
 `_` and `__` check their surroundings. An opening `_` counts only when the
 character before it is not a word character (Hangul included); a closing `_`
@@ -1662,8 +1633,7 @@ automatically converts straight quotes (`"`, `'`).
 or immediately after a space / `(` / `[` / `{` / `*` / `~` / a CJK full-width
 opening bracket (`（` `［` `｛` `〈` `《` `「` `『` `【` `〔` `〖` `〘` `〚` `｢`, 0.22.3), is treated as
 "opening" and converted first. Every other remaining quote character is
-then treated as "closing" and converted in one pass. **What follows a
-closing quote is never checked.** This matters specifically for Korean
+then treated as "closing" and converted in one pass. **What follows a closing quote is never checked.** This matters specifically for Korean
 text, where a grammatical particle very often attaches directly to the
 closing quote with no space in between (e.g. `"quote"라고`, where `라고`
 is a Korean particle meaning roughly "[he] said"). Pandoc's usual approach
@@ -1936,8 +1906,7 @@ Written without the span, they break like this:
 | `\fbox{$x^2$}` | the `$` and `^` inside the argument get escaped |
 
 The accepted format names are `latex`, `tex` and `raw` (configurable via
-`raw_inline_formats`). **A span aimed at any other format is dropped
-entirely** — the same behaviour as Pandoc, since there is nowhere to put it
+`raw_inline_formats`). **A span aimed at any other format is dropped entirely** — the same behaviour as Pandoc, since there is nowhere to put it
 in LaTeX output.
 
 ```markdown
@@ -1949,8 +1918,7 @@ beforeafter
 ```
 
 For raw LaTeX at the block level, use the `raw` / `tex` / `latex` code
-fences from section 10 instead. This span is for the **middle of a
-sentence**, where you cannot afford to break the paragraph.
+fences from section 10 instead. This span is for the **middle of a sentence**, where you cannot afford to break the paragraph.
 
 **Raw fragments that differ per output (blocks).** Put `{=format}` in the fence's
 language slot (Pandoc's raw-block marker) and it passes only in an output that accepts
@@ -2007,8 +1975,7 @@ manuscript directly.
 The default behavior above (`wavedash: default`) leaves both `~` and `\~` to
 LaTeX. If you want `\~` in Korean text such as "1\~3장" to come out as a wave
 dash directly, set `wavedash` in the mapping. For any value other than
-`default`, **`~` stays a nobreak space and only `\~` is replaced by this
-value.**
+`default`, **`~` stays a nobreak space and only `\~` is replaced by this value.**
 
 ```yaml
 wavedash: FF5E                # Unicode code point (hex): ～ (fullwidth tilde)
@@ -2078,8 +2045,7 @@ A `~` inside an inline code span is always escaped to `\textasciitilde{}`.
 \texttt{rm -rf \textasciitilde{}/tmp}
 ```
 
-A code span is not LaTeX the author wrote; it is a place that **shows text
-literally**. Left raw, the `~` becomes a non-breaking space and the command
+A code span is not LaTeX the author wrote; it is a place that **shows text literally**. Left raw, the `~` becomes a non-breaking space and the command
 renders as `rm -rf /tmp` with the tilde evaporated. Every other special
 character — `_`, `$`, `&`, `{` — is escaped here too, so exempting `~` alone
 would be the odd choice. If you disagree, delete the `_with_tilde()` call in
@@ -2114,8 +2080,7 @@ escape_chars: ["\\", "&", "%", "#", "_", "$", "{", "}", "~", "^"]
 
 ## 8. Display math / raw environments (protected at the block stage)
 
-The following are protected as a single opaque unit **before the block
-parser even runs**, so nothing inside them — no escaping, no quote
+The following are protected as a single opaque unit **before the block parser even runs**, so nothing inside them — no escaping, no quote
 conversion, nothing — is ever touched; it's copied to the output verbatim.
 
 ```markdown
@@ -2182,8 +2147,7 @@ before it could ever be mistaken for a real raw environment.
 ### 9.1. Line comments — `linecomment: true`
 
 One thing LaTeX users often miss is a plain single-line comment. Setting
-`linecomment: true` in `mapping.yaml` makes any line starting with `//` **at
-the very first column, with no leading whitespace at all** disappear
+`linecomment: true` in `mapping.yaml` makes any line starting with `//` **at the very first column, with no leading whitespace at all** disappear
 entirely. It is off by default.
 
 ```yaml
@@ -2205,8 +2169,7 @@ Second paragraph.
 - **Any indentation at all cancels it.** A line like `  // text` with
   leading whitespace is left untouched — it's more likely to be text the
   author actually meant to write.
-- **Inside a fenced code block, this never fires, even with the option
-  on.** Fences are protected before this check ever runs, so a genuine `//`
+- **Inside a fenced code block, this never fires, even with the option on.** Fences are protected before this check ever runs, so a genuine `//`
   comment in a C or JavaScript example starting at column one is safe. The
   only real risk is a `//` that happens to sit at column one in ordinary
   prose, which is why the default is off.
@@ -2253,8 +2216,7 @@ this is assumed to already be LaTeX and passes through untouched.
 ```
 ````
 
-- Language tag `raw` / `tex` / `latex` → content passes through **completely
-  unmodified**.
+- Language tag `raw` / `tex` / `latex` → content passes through **completely unmodified**.
 - No language tag, or `text` / `verb` → `\begin{verbatim}...\end{verbatim}`.
 - Any other language tag → `\begin{minted}{language}...\end{minted}` (the
   default `codeblock_template`; override it via `mapping.yaml`).
@@ -2267,8 +2229,7 @@ this is assumed to already be LaTeX and passes through untouched.
   code span whose content ends in a backslash (e.g. `` `\\` ``, showing the
   TeX line-break command) would get its closing backtick misread as an
   escape and the span would break.
-- **If text follows right on the line after a closing fence, with no blank
-  line in between, that text always ends up on its own new line** — it
+- **If text follows right on the line after a closing fence, with no blank line in between, that text always ends up on its own new line** — it
   doesn't get glued onto the same line as `\end{verbatim}` and the like.
   Some verbatim-style packages let the catcode changes made by that
   environment leak into whatever follows `\end{...}` if it's on the same
@@ -2289,8 +2250,7 @@ this is assumed to already be LaTeX and passes through untouched.
 
 A block for documents that have to show "write this, get that" — documents
 like this one (added in 0.2.1). The left box holds the markdown source
-verbatim; the right box holds that same source **run through the converter
-a second time**.
+verbatim; the right box holds that same source **run through the converter a second time**.
 
 `````markdown
 ```showexam
@@ -2385,9 +2345,7 @@ want Unicode without an extra package, `verbatim` with short lines is the
 only way.
 
 Whether `minted` needs `-shell-escape` depends on when the TeX Live
-installation was built. **From minted 3.0 on, the call into pygments is
-handled by a separate Python package called `latexminted`, which ships with
-TeX Live 2025 onward and runs safely without `-shell-escape`.** Older TeX
+installation was built. **From minted 3.0 on, the call into pygments is handled by a separate Python package called `latexminted`, which ships with TeX Live 2025 onward and runs safely without `-shell-escape`.** Older TeX
 Live installations, or a `minted` below 3.0, still require it. Check with
 `kpsewhich latexminted.py`.
 
@@ -2398,8 +2356,7 @@ more backticks. The rule is the same as CommonMark's: any fence with fewer
 backticks is swallowed as content. The first example in this section is
 written that way.
 
-Conversely, a showexam fence sitting inside an ordinary code fence is **not
-picked up**. Syntax examples written out in a manual will not be mistaken
+Conversely, a showexam fence sitting inside an ordinary code fence is **not picked up**. Syntax examples written out in a manual will not be mistaken
 for real blocks and executed.
 
 Nesting a showexam block inside another one does work, and is rendered
@@ -2448,8 +2405,7 @@ The values substituted into the template are:
 
 The `styles` entry maps each `style` name to its listing template, so those
 can be swapped too. Those templates take `%(src)s` (the source), `%(lang)s`
-and `%(frame)s`. `%(frame)s` expands to an **option fragment including its
-trailing comma**, like `frame=single,`, and to an empty string when `frame`
+and `%(frame)s`. `%(frame)s` expands to an **option fragment including its trailing comma**, like `frame=single,`, and to an empty string when `frame`
 is `none`.
 
 There is a reason the default template puts `%(strut)s` (i.e.
@@ -2486,15 +2442,12 @@ a very long line …
 
 #### Caveats
 
-- In the side layout the boxes are `minipage`s, so they **cannot break across
-  a page**. A long example gets pushed wholesale onto the next page.
+- In the side layout the boxes are `minipage`s, so they **cannot break across a page**. A long example gets pushed wholesale onto the next page.
   Switching to `tcolorbox` does not help — `breakable` is incompatible with
   `sidebyside`. For long examples use `layout=stack` above.
-- A `showexam` block **indented inside a list item or blockquote is not
-  supported**. The placeholder is emitted at column zero and breaks out of
+- A `showexam` block **indented inside a list item or blockquote is not supported**. The placeholder is emitted at column zero and breaks out of
   the list. Use it at the top level only.
-- When editing `template`, never put the source box inside a **macro
-  argument** such as `\fbox{...}` or `\parbox{...}` — `verbatim` breaks
+- When editing `template`, never put the source box inside a **macro argument** such as `\fbox{...}` or `\parbox{...}` — `verbatim` breaks
   there. The bodies of `minipage` and `tcolorbox` are environment bodies
   rather than arguments and are safe; if you want a border, use the
   `frame=` option of `minted` or `lstlisting`.
@@ -2591,8 +2544,7 @@ of chapter 15.
   without the option is an error and stops the conversion.
 - Results are stored in `_external/` in the manuscript's folder under the name
   `tool-contenthash`. A block is rerun only when its content or the tool
-  definition changes. **If the result is already there it is used even without
-  `--external`** — nothing has to run. Delete `_external/` to rebuild from
+  definition changes. **If the result is already there it is used even without `--external`** — nothing has to run. Delete `_external/` to rebuild from
   scratch.
 - **A failure stops the conversion.** An unregistered tool, a missing
   executable, a non-zero exit code, a timeout and a missing result file are all
@@ -2646,23 +2598,20 @@ Term :: Definition (the older form, still accepted)
   is appended to the previous item's body, joined by a space (or `\\` if the
   line ended with two trailing spaces).
 - **Nesting**: only marker lines indented further than the current level are
-  recursed into as a sub-list. The kind of sub-list is decided by **that
-  line's own marker** — put numbers inside bullets, bullets inside numbers,
+  recursed into as a sub-list. The kind of sub-list is decided by **that line's own marker** — put numbers inside bullets, bullets inside numbers,
   or a description list inside either, and switch kind at every level if you
   like.
 - Where one level mixes different markers, the **first item** at that level
   decides the environment. A bullet item landing inside a description list,
   for instance, falls back to an `\item` with no label.
 - Adding `{!options}` on an item's first line applies to the whole list's
-  `\begin{itemize}[options]`. **Only a brace block that starts with an
-  exclamation mark (`!`) is an option** — a `{...}` without the `!` is not an
+  `\begin{itemize}[options]`. **Only a brace block that starts with an exclamation mark (`!`) is an option** — a `{...}` without the `!` is not an
   option but part of the item's text, printed literally like any other braces
   in body text. The `!` is stripped. Extra text after a
   comma (like `{!1., \firmlist}`) is appended verbatim after the bracket,
   e.g. `\begin{enumerate}[1.] \firmlist`. This is only recognized on the
   **first item** of a list.
-- **For packages like `enumitem`, where the options themselves are a
-  comma-separated list, wrap the whole bracket portion in double quotes.**
+- **For packages like `enumitem`, where the options themselves are a comma-separated list, wrap the whole bracket portion in double quotes.**
   Splitting on the first comma (as above) would cut something like
   `nosep,label={\arabic*},ref=\arabic*` apart at the wrong spot, since the
   options themselves are full of commas. See below for an example.
@@ -2687,8 +2636,7 @@ first closing one.
   list closes at that point, the block comes out at top level, and a fresh
   list opens after it. An item body is always a single inline run (see
   section 22).
-- **When a paragraph happens to start with something that looks like a list
-  marker, wrap it in braces to keep it from being read as one.** A sentence
+- **When a paragraph happens to start with something that looks like a list marker, wrap it in braces to keep it from being read as one.** A sentence
   like `1. Estimated time is...` gets parsed as a numbered list purely by
   accident. Wrapping the marker character in braces (punctuation stays
   outside the braces) prints it literally instead. This check runs only on
@@ -2696,8 +2644,7 @@ first closing one.
   (`UL_RE`/`OL_RE`) — so there's no risk of the unwrapped result being
   mistaken for a list afterward. It's unrelated to writing a real list
   option block (`{!options}`) after an actual marker — that block comes
-  **after** an already-recognized marker, while this escape stands **in
-  place of** the marker at the very start of the line, so the two never
+  **after** an already-recognized marker, while this escape stands **in place of** the marker at the very start of the line, so the two never
   collide.
 
 | Write | Prints as |
@@ -2776,8 +2723,7 @@ first closing one.
     item); (2) wrap continuation lines with **indentation** — an unindented line that looks like
     a label starts a new item; if one slips through, wrap its first token in braces,
     `{합니다}. 그러나` (the braces are removed and the line continues the item); (3) write
-    sub-lists indented; one starts only at a standard marker of 1 (`a.` `1.` `가.`) or at **two or
-    more consecutive** free-label lines, so a single `Dr. Kim …` paragraph is not a sub-list.
+    sub-lists indented; one starts only at a standard marker of 1 (`a.` `1.` `가.`) or at **two or more consecutive** free-label lines, so a single `Dr. Kim …` paragraph is not a sub-list.
     `enum` and `enumitem` do not take free labels. Inside the environment, content after a blank
     line belongs to the previous item even when not indented (tables, say), and a table inside an
     item (grid `+---+` or pipe `|`) is typeset as a table (0.35.2).
@@ -2796,8 +2742,7 @@ first closing one.
     like `(1)`, `1)` and the Hangul markers. A simple `opt=` such as `a.` is honored;
     LaTeX commands such as `\firmlist` are ignored.
 - **Long descriptions (several paragraphs).** To put paragraph breaks or lists in a
-  description, use a Pandoc-style definition list **inside a `:::{description}`
-  environment** (0.32.0). It is **not recognized outside** the environment, because
+  description, use a Pandoc-style definition list **inside a `:::{description}` environment** (0.32.0). It is **not recognized outside** the environment, because
   the end of such a list is ambiguous and would swallow a following list.
 
   ````
@@ -2848,8 +2793,7 @@ term (`{uncover}`) is untouched. Wrap a comma-containing option in double
 quotes exactly like itemize/enumerate does (`{!"a,b,c"}`) if the whole
 thing needs to stay together.
 
-- **When an item genuinely starts with a literal bracket, whitespace between
-  the marker and the bracket decides what it means.** LaTeX treats a
+- **When an item genuinely starts with a literal bracket, whitespace between the marker and the bracket decides what it means.** LaTeX treats a
   `[...]` immediately after `\item` as that item's custom label — handy,
   but a nuisance when the item body is really meant to start with a
   literal bracket (blocking that reading with `\item \relax [...]` is a
@@ -2867,8 +2811,7 @@ thing needs to stay together.
 \item \relax [ordinary text] this bracket is just body text
 ```
 
-This check runs **only after inline processing, and only if a literal
-bracket actually survives** — if `- [text](url) starts an item`, the
+This check runs **only after inline processing, and only if a literal bracket actually survives** — if `- [text](url) starts an item`, the
 bracket was already consumed by link syntax, so no `\relax` is needed
 (there's nothing to fix). The same rule applies inside nested lists,
 and to `enumerate` (numbered lists) as well — `\item[label]` is just as
@@ -2883,8 +2826,7 @@ much a custom label there.
 > Second line of the quote
 ```
 
-The contents are recursively re-processed through `render_blocks`. **However, if you just keep writing
-`>` lines back to back, they all merge into a single paragraph.** To put a
+The contents are recursively re-processed through `render_blocks`. **However, if you just keep writing `>` lines back to back, they all merge into a single paragraph.** To put a
 separate block — a list, a heading, etc. — inside a blockquote, you need a
 blank-line separator just like ordinary text, except inside a blockquote
 that "blank line" must itself be a bare `>` line.
@@ -2927,8 +2869,7 @@ The second paragraph.
 \end{quotation}
 ```
 
-- The decision is made over the range **excluding leading and trailing blank
-  lines**, so a quote that merely begins or ends with a bare `>` is still a
+- The decision is made over the range **excluding leading and trailing blank lines**, so a quote that merely begins or ends with a bare `>` is still a
   `quote`.
 - A genuinely blank line — one without even a `>` — splits the block into
   **two separate quotes**. Paragraph breaks within one quote must be written
@@ -3131,8 +3072,7 @@ Antarctica & -89.2 & N/A & 19.8 \\
 - Inside `{...}`: comma-separated `key=value` pairs or bare keys. `label`,
   `place` and `align` are handled specially — they become `\label{}`, the
   `\begin{figure}[place]` placement option, and the alignment command placed
-  before the image — and **everything else becomes an
-  `\includegraphics[...]` option**. `place` defaults to `htbp` and `align`
+  before the image — and **everything else becomes an `\includegraphics[...]` option**. `place` defaults to `htbp` and `align`
   to `\centering`.
 - The `align` value is emitted raw, so write the LaTeX command you want
   (`align="\raggedleft"`). An explicit empty value (`align=""`) omits the
@@ -3286,8 +3226,7 @@ manuscript, named by **a hash of the URL plus the real extension**. The last
 path segment is deliberately not used: names like `330px-...` collide across
 sources, and percent-encoding and Unicode make poor filenames.
 
-- Anything already downloaded is reused, so **builds after the first work
-  offline**.
+- Anything already downloaded is reused, so **builds after the first work offline**.
 - **A cached file in `_images/` is used even without `--fetch-images`.** What
   the option guards is the outgoing request, not the use of a file already in
   hand, so once something has been fetched the usual command builds it.
@@ -3423,8 +3362,7 @@ For more, see \url{https://en.wikipedia.org/wiki/MultiMarkdown}.
   attributes" (`figurename.png width=3cm,respectratio`, the same syntax as
   15.1's `{width=...}` attributes, just without the braces); a link
   definition's value is a bare URL.
-- **The bare single-bracket shortcut (`[Markdown]` alone) is deliberately
-  not supported.** There's no way to tell it apart from a bracket used for
+- **The bare single-bracket shortcut (`[Markdown]` alone) is deliberately not supported.** There's no way to tell it apart from a bracket used for
   emphasis or an aside in ordinary prose, which would go against this
   dialect's stance of only recognizing explicit syntax. Instead, only the
   **double-bracket** form (a `][` sequence) is accepted: `[][label]` (empty
@@ -3451,8 +3389,7 @@ For more, see \url{https://en.wikipedia.org/wiki/MultiMarkdown}.
 `# Title {label=...}` (section 3) and `![caption](x){label=...}` (section 15)
 are attribute syntax specific to headings and figures. But sometimes a label
 is needed somewhere that has no attribute syntax of its own — a list item, a
-footnote. `{#id}` fills that gap: it turns into `\label{id}` **anywhere
-inline**.
+footnote. `{#id}` fills that gap: it turns into `\label{id}` **anywhere inline**.
 
 ```markdown
 - First item{#item:a}
@@ -3488,8 +3425,7 @@ Reference: \ref{item:a}
 - **Placed right after display math, it becomes a dead label.** `\label`
   picks up whatever counter was most recently updated at that point, and
   that state is gone the moment `align`/`equation` is left, so `\ref` comes
-  back empty. To reference an equation number, label it **inside the
-  environment** (write `\label{...}` there directly, as raw LaTeX). This
+  back empty. To reference an equation number, label it **inside the environment** (write `\label{...}` there directly, as raw LaTeX). This
   section's `{#id}` is for places where the position itself is the thing
   being referenced — prose, list items, tables — not a substitute for
   labeling display math.
@@ -3561,17 +3497,14 @@ It is supported [@p:smith2020]. → \citep{smith2020}
   link target in the final PDF is unaffected: hyperref restores `\%` back to
   a plain `%`. An empty label (`\url{}`) never had this problem and is left
   untouched.
-- **A `\href{...%...}{...}` written directly in the body does not get this
-  protection.** If, say, a `caption="..."` attribute contains raw LaTeX with
+- **A `\href{...%...}{...}` written directly in the body does not get this protection.** If, say, a `caption="..."` attribute contains raw LaTeX with
   a hand-written `\href`, the `%` inside it is raw text the script does not
   touch, so it must be escaped as `\%` by hand.
-- **If the same link (or figure) needs to be used more than once, a
-  `[text][label]` reference works too** — write the URL or filename once
+- **If the same link (or figure) needs to be used more than once, a `[text][label]` reference works too** — write the URL or filename once
   and reuse it by label. See section 15.6 for details.
 - **The index command can be replaced wholesale via `index_template`.** TeX's `\index` reads its argument in a way that makes it very awkward to redefine, and sometimes you want a macro of your own instead. `%(text)s` receives the display text and `%(term)s` the index term. Because the template also decides *where* the display text goes, the case with no display text (`[[|index term only]]`) simply leaves `%(text)s` empty — one template covers all three forms. An unknown placeholder prints a warning and falls back to the built-in `\index` form. See the example below.
 - **The index term and display text are emitted raw** — no escaping, no inline formatting. makeindex treats `!` (subentry), `@` (sort key) and `|` (page-format) specially inside `\index`, and touching them would make that syntax unusable. The flip side is that a `%` or `&` in an index term has to be escaped by hand, and markdown formatting in the display text (as in `[[**bold**|term]]`) is not converted.
-- **A standalone definition's identifier may contain only Latin letters,
-  digits, underscore, hyphen, and Hangul syllables**
+- **A standalone definition's identifier may contain only Latin letters, digits, underscore, hyphen, and Hangul syllables**
   (`[A-Za-z0-9_\-가-힣]+`). `[^note1]`, `[^ndh-2024]`, `[^fn_3]`, and
   `[^주석1]` are fine; `[^two words]` (with a space) is not. Leaving out
   spaces is the key part — `[^...]` doubles as both "a reference" and "an
@@ -3611,8 +3544,7 @@ It is supported [@p:smith2020]. → \citep{smith2020}
   The value may be quoted (a `]` or `}` inside the quotes is fine) or bare
   (`{rawopt=[p.~7]}`). A value that does not start with `[` is wrapped in
   `[…]` automatically (`{rawopt="p.~3"}` → `\cite[p.~3]{key}`). A value that
-  does start with `[` is inserted as is, so you must **balance the brackets
-  yourself** — leaving out the closing bracket as
+  does start with `[` is inserted as is, so you must **balance the brackets yourself** — leaving out the closing bracket as
   in `"[see][p.~23"` passes `\cite[see][p.~23{Allen04}` through and breaks the
   compile. It works with every prefix (`@t:`, `@p:`, …); on a custom prefix
   whose template has no `{%s}` it warns and is ignored. A brace group that
@@ -3621,8 +3553,7 @@ It is supported [@p:smith2020]. → \citep{smith2020}
   the macro rule of section 7.
 - The `[prefixlabel]` cross-reference/citation syntax pulls its prefix →
   LaTeX-template mapping from `cfg["refcite"]` (the thirteen prefixes above are
-  the defaults), and **this mapping can be freely overridden via
-  `mapping.yaml`** — for example, if a project uses its own `\hbref` macro
+  the defaults), and **this mapping can be freely overridden via `mapping.yaml`** — for example, if a project uses its own `\hbref` macro
   instead of `\nameref`, override just the `name:` entry as shown below;
   the rest of the defaults stay intact (see the deep-merge behavior in
   section 19). You can also add entirely new prefixes this way (e.g.
@@ -3699,8 +3630,7 @@ A variant reading.^[Witness 1 has 仁.]{A} And …[^k1]{B}
   `[^1]{markonly}` in the term and the same `[^1]{textonly}` alone on a line after
   the list; this emits `\footnotemark` + `\footnotetext` (the text comes from the
   `[^1]: …` definition; inline `^[…]{textonly}` works too). With several notes in
-  one list the marks advance the counter first, so **give both sides the same
-  number**: `[^a]{markonly, opt=2}` … `[^a]{textonly, opt=2}`. Moving arguments
+  one list the marks advance the counter first, so **give both sides the same number**: `[^a]{markonly, opt=2}` … `[^a]{textonly, opt=2}`. Moving arguments
   (`\caption`, `\section`), tabular and tcolorbox are not handled.
   ndhmd2html renders `markonly` as an ordinary footnote and `textonly` as nothing,
   so one source serves both.
@@ -3711,21 +3641,18 @@ A variant reading.^[Witness 1 has 仁.]{A} And …[^k1]{B}
   `\footnote[N]` with an explicit number does not step the counter, so no
   save/restore code is needed. `\fnsymbol` has nine symbols, so the tenth warns.
   Only the `\footnote` family (including `\footnoteA`) is guaranteed.
-- An unregistered name (`{sidee}`) is not read as a tag: it **warns and stays in
-  the text** (LaTeX would silently swallow it). The warning comes at conversion
+- An unregistered name (`{sidee}`) is not read as a tag: it **warns and stays in the text** (LaTeX would silently swallow it). The warning comes at conversion
   time — `--lint` does not read the mapping, so it cannot know what is
   registered. Anything containing a backslash (`{\bfseries x}`) and `{}` are not
   tags and are left alone without a warning, as before.
 - `\footnoteA` needs `\newfootnoteseries{A}` in the preamble; `\pagenote` needs
   `\makepagenote` and `\printpagenotes`. Put them in `preamble:`.
-- `\verb|…|` (and `\verb*|…|`) spans pass through untouched **everywhere in the
-  text** (since 0.19.3); `\verbfootnote` (`{verb}`) is the main use.
+- `\verb|…|` (and `\verb*|…|`) spans pass through untouched **everywhere in the text** (since 0.19.3); `\verbfootnote` (`{verb}`) is the main use.
 
 ### 16.3. Footnotes with several paragraphs and environments (0.28.0)
 
 A definition-style footnote `[^id]:` takes the following lines indented by 4
-spaces (or a tab) as its body. Now **indented lines that follow a blank line
-belong to the same footnote** (as in Pandoc). It ends at a line that is not
+spaces (or a tab) as its body. Now **indented lines that follow a blank line belong to the same footnote** (as in Pandoc). It ends at a line that is not
 indented.
 
 ```markdown
@@ -3801,11 +3728,7 @@ environment like adjustwidth that takes unnamed (positional) arguments.
   the `default` template only uses `%(name)s` and `%(raw)s`. A warning is
   printed when this happens, so that writing `:::{mybox title="Note"}` and
   wondering where `title` went is not a silent mystery.
-- Attributes are parsed by `parse_attrs` as `key=value` or `key="quoted
-  value"`, and can be referenced as `%(key)s` inside the
-  `environments.<name>.begin/end` templates in `mapping.yaml`. **Attribute
-  values pass straight into the template raw, with no escaping or inline
-  formatting applied** — if a value contains LaTeX special characters
+- Attributes are parsed by `parse_attrs` as `key=value` or `key="quoted value"`, and can be referenced as `%(key)s` inside the `environments.<name>.begin/end` templates in `mapping.yaml`. **Attribute values pass straight into the template raw, with no escaping or inline formatting applied** — if a value contains LaTeX special characters
   (`&`, `%`, `_`, etc.), escape them yourself.
 - **To put a literal quote inside a quoted value, double it** (the same
   convention as CSV/SQL string literals). `title="A --- ""B"""` gives a
@@ -3822,14 +3745,12 @@ environment like adjustwidth that takes unnamed (positional) arguments.
   unquoted value the scan stops before whitespace and before a comma, so a
   separator comma never leaks into the value. If the value itself needs a
   comma, quote it (`raw="{1cm},{2cm}"`).
-- For `\begin{theorem}[Pythagorean theorem]`-style **named bracket
-  arguments**, register the environment in `mapping.yaml` and fill the
+- For `\begin{theorem}[Pythagorean theorem]`-style **named bracket arguments**, register the environment in `mapping.yaml` and fill the
   value in via an attribute (see the example below). If the attribute is
   omitted entirely, the template's `%(title)s` reference raises a
   `KeyError`, which is caught: a warning is printed and it falls back to
   the plain `\begin{theorem}...\end{theorem}` form without brackets.
-- An environment like `adjustwidth` that takes **several unnamed
-  (positional) arguments** doesn't fit the `key=value` attribute syntax at
+- An environment like `adjustwidth` that takes **several unnamed (positional) arguments** doesn't fit the `key=value` attribute syntax at
   all, since the arguments have no names. For that case, the attribute
   name `raw` is treated as reserved: its value is inserted, unescaped,
   immediately after `\begin{name}` (the default environment template is
@@ -3842,9 +3763,7 @@ environment like adjustwidth that takes unnamed (positional) arguments.
 - `:::` blocks can be nested (tracked via a depth counter), and their
   contents are recursively processed through `render_blocks`, so you can
   freely put lists, headings, tables, etc. inside them.
-- **If text follows right on the line after the closing `:::`, with no
-  blank line in between, that text does not get typeset as a new
-  paragraph.** Internally a block boundary still occurs there (needed so
+- **If text follows right on the line after the closing `:::`, with no blank line in between, that text does not get typeset as a new paragraph.** Internally a block boundary still occurs there (needed so
   the contents can be processed recursively), but the absence of a blank
   line in the source is itself the author's signal that "this isn't a new
   paragraph" — so it's kept on its own line without the indentation a new
@@ -3866,8 +3785,7 @@ environment like adjustwidth that takes unnamed (positional) arguments.
   ```
 
 - **Don't put a `:::` block inside a list item.** A multi-line construct with blank lines inside it — a `:::` block or a code fence — breaks the block at that point, and every list item that follows falls out of the list and gets merged into a single plain paragraph (list-item continuation in section 11 only works within "one block with no blank lines"). Keep code-fence examples and `:::` blocks as their own standalone blocks outside of lists.
-- **A single blank-line-free code fence can go inside a list item, but only
-  at the top level.** A fence is only recognized as a fence when its
+- **A single blank-line-free code fence can go inside a list item, but only at the top level.** A fence is only recognized as a fence when its
   absolute indentation (counted from the very start of the document) is
   0–3 spaces (the CommonMark rule) — a top-level list item's indentation
   (2–3 spaces) falls within that range, but nesting one level deeper
@@ -3956,8 +3874,7 @@ Four attributes are recognized.
 | `caption` | (none) | Without it the `\caption` line is omitted entirely |
 | `label` | (none) | Without it the `\label` line is omitted entirely |
 
-`figure` takes the same attributes but puts **caption and label below the
-content**, following the usual convention of captions above tables and below
+`figure` takes the same attributes but puts **caption and label below the content**, following the usual convention of captions above tables and below
 figures. Use it to wrap something that section 15's `![](...)` syntax cannot
 express, such as a hand-written TikZ picture.
 
@@ -4014,8 +3931,7 @@ list has to live in the manuscript.
 \end{thebibliography}
 ```
 
-`widest` is the argument of `\begin{thebibliography}{...}` — the **widest
-label**, which sizes the indent. Match its digit count to the number of
+`widest` is the argument of `\begin{thebibliography}{...}` — the **widest label**, which sizes the indent. Match its digit count to the number of
 entries: `9` for nine or fewer, `99` below a hundred. It defaults to `99`.
 
 The entries themselves are written as plain `\bibitem`. There is deliberately
@@ -4032,12 +3948,10 @@ through as well.
 ### 17.3. Verse — `hverse` and `verse`
 
 The contents of an ordinary environment are processed like body text, which
-means consecutive lines not separated by a blank line are **joined into one
-paragraph**. That is right for prose and wrong for poetry, where the line
+means consecutive lines not separated by a blank line are **joined into one paragraph**. That is right for prose and wrong for poetry, where the line
 break *is* the meaning.
 
-`hverse` and `verse` are therefore special-cased: the **line structure of the
-source is passed through as written**.
+`hverse` and `verse` are therefore special-cased: the **line structure of the source is passed through as written**.
 
 ```markdown
 :::{hverse}
@@ -4134,8 +4048,7 @@ environments:
 \end{tikzpicture}
 ```
 
-- Macros, math, footnotes, index entries, inline formatting — **none of it
-  is interpreted.** By definition everything here is raw.
+- Macros, math, footnotes, index entries, inline formatting — **none of it is interpreted.** By definition everything here is raw.
 - The protection applies only **inside** that environment. Once the document
   continues past it, everything else is processed as usual.
 - This is the opposite of `lines: keep`. Use `keep` when each line should
@@ -4226,8 +4139,7 @@ means and why.
 
 ### 18.1. `^^M` — forcing a line break in the source itself
 
-Writing `^^M` inserts an actual newline character **into the generated
-.tex file itself**, right at that spot.
+Writing `^^M` inserts an actual newline character **into the generated .tex file itself**, right at that spot.
 
 ```markdown
 \linecommand argument goes here^^Mthe next sentence continues normally.
@@ -4245,12 +4157,10 @@ the next sentence continues normally.
   is exactly that escape hatch, meant for this rare case. The notation
   itself is borrowed directly from TeX's own caret notation for the
   newline character (carriage return, character code 13).
-- **This is purely about a newline in the source — it is not a request
-  for LaTeX to break the line visually.** For a visible line break, use
+- **This is purely about a newline in the source — it is not a request for LaTeX to break the line visually.** For a visible line break, use
   `\\` or `\newline` (section 6) instead. `^^M` only makes TeX see that
   spot as the end of a line in the file.
-- **It looks similar to `^^emphasis^^` (the dotted-emphasis mark from the
-  default `extra_inline`) but doesn't conflict with it.** That pattern
+- **It looks similar to `^^emphasis^^` (the dotted-emphasis mark from the default `extra_inline`) but doesn't conflict with it.** That pattern
   only matches when there's a closing `^^`, and `^^M` is an unpaired pair
   of carets plus an M, so it never matches that rule. This substitution
   also finishes before that one runs, so even if a real `^^emphasis^^`
@@ -4360,8 +4270,7 @@ Horizontal again. The values changed above are back to what they were.
 ```
 
 - From the line after `<!--ndhmd mappingrule` up to `-->` is the same YAML
-  fragment as `mappingrule:` (`key: value`). The values are layered **on top
-  of** whatever `mapping:` / `mappingrule:` already set. Lists such as
+  fragment as `mappingrule:` (`key: value`). The values are layered **on top of** whatever `mapping:` / `mappingrule:` already set. Lists such as
   `extra_inline` are replaced, not appended (as with `mappingrule:`).
 - `<!--ndhmd end-->` closes the innermost scope and restores only the keys
   that scope changed to their values before the directive. Scopes nest.
@@ -4441,17 +4350,14 @@ Preface body text.
   `chapter1.md` exists on disk, the tool looks for a file literally named
   `chapter1` and errors out if that's not found.
 - **Path rules**: a bare filename with no path, e.g. `{{chapter1.md}}`, is
-  resolved relative to **the directory of the including file (i.e. the
-  top-level input file)**. A relative path with directories, e.g.
+  resolved relative to **the directory of the including file (i.e. the top-level input file)**. A relative path with directories, e.g.
   `{{sub/chapter2.md}}`, is likewise resolved against the top-level input
   file's directory. An absolute path is used as-is.
 - If the file can't be found, conversion aborts: it prints an error of the
   form "포함 파일을 찾을 수 없습니다: `{{...}}`  (확인한 경로: ...)" ("could
   not find the include file... (path checked: ...)") to stderr and exits
   with status 1.
-- **Inclusion is resolved recursively — if an included file itself
-  contains `{{a-sub-sub-file.md}}` (and that one contains another, and so
-  on), it keeps digging in.** Relative paths are always resolved against
+- **Inclusion is resolved recursively — if an included file itself contains `{{a-sub-sub-file.md}}` (and that one contains another, and so on), it keeps digging in.** Relative paths are always resolved against
   the **top-level input file's** directory, regardless of nesting depth —
   a file nested two or three levels deep still has to spell out its
   relative paths as if from the top-level file, not from its own folder
@@ -4487,8 +4393,7 @@ Preface body text.
   `-->` inside an included file closed the comment early and leaked the rest
   into the body. An unclosed `<!--` is not a comment (same rule as the
   converter's own comment handling).
-- **Write `{{file.md}}` as its own line, with blank lines before and after
-  it.** The included file may contain multiple paragraphs or headings, and
+- **Write `{{file.md}}` as its own line, with blank lines before and after it.** The included file may contain multiple paragraphs or headings, and
   if the directive is embedded mid-paragraph with other text, block parsing
   may not behave as expected.
 
@@ -4516,8 +4421,7 @@ body...
   `{{file.md}}`, no attempt is made to peel off a leading header — even if
   the `.tex` file happens to start with `---`, that line is spliced in
   exactly as written.
-- **Things like `\documentclass`, `\begin{document}`, or `\end{document}`
-  inside the file are left completely untouched** — the script doesn't
+- **Things like `\documentclass`, `\begin{document}`, or `\end{document}` inside the file are left completely untouched** — the script doesn't
   strip or validate any of that. What goes into that file is entirely the
   author's responsibility, which is this dialect's guiding principle here;
   if the result fails to compile, that's a problem with the file's
@@ -4614,8 +4518,7 @@ time the file count changes.
   only this case gets to skip quietly.
 - `*` is only accepted **at the end**. Putting it at the start (`*-20`)
   or on both sides (`*-*`) is ambiguous and isn't supported.
-- The search is scoped to **the directory relative to the current
-  document** — it doesn't reach into `setup:`-inherited locations or
+- The search is scoped to **the directory relative to the current document** — it doesn't reach into `setup:`-inherited locations or
   shared resource folders the way ordinary transclusion search does.
   Writing `contents/sub??.md` searches only inside that subfolder.
 - The number of question marks still decides "how many digits count" —
@@ -4653,15 +4556,13 @@ A setup file may therefore take either of two forms.
 
 - **A complete markdown document**: if it has front matter wrapped in `---`,
   only that is read and the body is discarded wholesale. In other words,
-  **you can point at an already-typeset document and use it as a style
-  donor** — "same format as that last book" becomes a one-liner.
+  **you can point at an already-typeset document and use it as a style donor** — "same format as that last book" becomes a one-liner.
 - **A header-only file**: with no `---` fences, the entire file is parsed as
   YAML. The extension is irrelevant (`.yaml`, `.txt`, whatever).
 
 ### 21.1. Merge rule — local wins
 
-When the same key appears on both sides, **the current file's value replaces
-the setup file's.**
+When the same key appears on both sides, **the current file's value replaces the setup file's.**
 
 ```yaml
 # base.yaml
@@ -4726,8 +4627,7 @@ title: This document's own title
 ---
 ```
 
-- They merge left to right. **The file listed later overrides the one
-  before it** — the same override rule that applies to front matter in
+- They merge left to right. **The file listed later overrides the one before it** — the same override rule that applies to front matter in
   general (21.1).
 - `key+:` keeps appending across the whole list. If `glossary.yaml` has a
   `preamble+:`, it lands after `base.yaml`'s `preamble:`, and if the
@@ -4762,8 +4662,7 @@ mapping files are never merged. The precedence is:
 --config (CLI)  >  the current file's mapping:  >  a setup file's mapping:
 ```
 
-Even when the value is inherited from a setup file, **a relative path is
-always resolved against the top-level input file's directory** — not against
+Even when the value is inherited from a setup file, **a relative path is always resolved against the top-level input file's directory** — not against
 the directory holding the setup file. If a shared setup file needs to point at
 a mapping file sitting next to it, use an absolute path. For the same reason
 `mapping+:` is not supported; using it prints a warning and is ignored.
@@ -4785,8 +4684,7 @@ longer trace where a header value was inherited from. Circular references
 
 The reason a setup file's own `setup:` is allowed at all, rather than being
 quietly ignored, is that a finished document used as a style donor is quite
-often built on a shared header itself. Ignoring it would pull in **only half
-the style, with no error at all** — silently wrong output.
+often built on a shared header itself. Ignoring it would pull in **only half the style, with no error at all** — silently wrong output.
 
 ### 21.7. Tracing where a value came from
 
@@ -4843,8 +4741,7 @@ wholesale, so putting `setup:` in an included file has no effect whatsoever.
   blocks. A second paragraph separated by a blank line closes the list and
   escapes to top level (see section 11). A nested list is the only block that
   can live inside an item.
-- `{{filename}}` file inclusion is **not resolved inside code fences or
-  inline code spans** — it stays literal there. So showing another template
+- `{{filename}}` file inclusion is **not resolved inside code fences or inline code spans** — it stays literal there. So showing another template
   syntax such as `` `{{ user.name }}` ``, or putting `{{` inside a raw span
   from 7.1, is safe.
 - `{{filename}}` file inclusion supports **only one level**. If an included
@@ -4931,8 +4828,7 @@ Body content.
   reserved-word treatment as `:::{environment}`'s own `raw` attribute.
   With none of the four given, the corresponding line or piece simply
   doesn't appear.
-- **If more than one bracket or brace group is needed, tack the rest onto
-  `raw=`.** `opt=` only ever fills in the **first** `[...]`. Beamer
+- **If more than one bracket or brace group is needed, tack the rest onto `raw=`.** `opt=` only ever fills in the **first** `[...]`. Beamer
   sometimes wants two brackets, as in `\begin{frame}[<+->][fragile]` (a
   default overlay specification plus ordinary options) — rather than
   inventing another attribute for that, just put the second bracket
@@ -4964,8 +4860,7 @@ they should appear — `raw="[fragile]{Extra title}"`, for instance.
   right after the opening line even when the source doesn't have one —
   the recursive call already treats that first line as the start of a
   fresh block.
-- **Combined with description lists, this gets you Beamer's overlay
-  specification syntax.** Since description lists can carry a
+- **Combined with description lists, this gets you Beamer's overlay specification syntax.** Since description lists can carry a
   `{!option}` block on their first item's definition (section 11), you
   can write `\begin{description}[<+-| alert@+>]` to have items get
   revealed and highlighted one step at a time. See below for an example.

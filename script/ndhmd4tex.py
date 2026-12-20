@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.35.3"
+__version__ = "0.36.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -4121,7 +4121,7 @@ def convert_smart_quotes(text: str, quotes=None, protect=None,
     """
     # CJK 전각 여는 괄호 뒤도 여는 자리다: （"인용"） 「"인용"」 《"제목"》 …
     # （［｛ 〈《「『【〔〖〘〚 ｢
-    _OPEN_CTX = ("[\\s([{*~\uff08\uff3b\uff5b\u3008\u300a\u300c\u300e\u3010"
+    _OPEN_CTX = ("[\\s\x02([{*~\uff08\uff3b\uff5b\u3008\u300a\u300c\u300e\u3010"
                  "\u3014\u3016\u3018\u301a\uff62]")
 
     return _scan_quotes(text, quotes, protect, cjk_only, fallback, _OPEN_CTX)
@@ -4180,7 +4180,7 @@ def _scan_quotes(text, quotes, protect, cjk_only, fallback, open_ctx):
             elif d:
                 ok = dstack.pop() if dstack else False
             else:
-                apos = bool(prev_char) and not prev_char.isspace() and i + 1 < n \
+                apos = bool(prev_char) and not prev_char.isspace() and prev_char != "\x02" and i + 1 < n \
                     and text[i + 1].isascii() and text[i + 1].isalnum() and not sstack
                 ok = False if apos else (sstack.pop() if sstack else False)
         kind = ("D" if d else "S") + ("O" if is_open else "C")
@@ -5010,6 +5010,7 @@ def process_inline(text, cfg, pr: Protector):
 
     # extra_inline 이 앞, 기본 inline 이 뒤. 순서의 이유는 DEFAULT_CONFIG의
     # extra_inline 주석 참고.
+    text = text.replace("\x02", "\n")          # 서식 규칙이 줄 경계를 넘지 못하게 개행으로
     for rule in list(cfg.get("extra_inline", []) or []) + list(cfg["inline"]):
         def _apply(m, t=rule["template"], name=rule.get("name", "?")):
             # 캡처 그룹을 **전부** 템플릿에 넘긴다. 그래서 인자를 둘 이상
@@ -5033,6 +5034,7 @@ def process_inline(text, cfg, pr: Protector):
                 )
                 return m.group(0)
         text = re.sub(rule["pattern"], _apply, text)
+    text = text.replace(" \n", " ")            # 줄 경계 표지(\x02 → 개행)를 공백으로 되돌린다
 
     if tmode in ("pandoc", "multimarkdown"):
         text = apply_tilde_caret(text, tmode, ech, local)
@@ -5042,7 +5044,7 @@ def process_inline(text, cfg, pr: Protector):
         text = re.sub(r"~", lambda m: local.protect(wd), text)
     text = escape_text(text, ech)
     text = local.restore(text)
-    return text
+    return text.replace("\x02", "")
 
 
 # --------------------------------------------------------------------------
@@ -6605,6 +6607,12 @@ def render_list(lines, cfg, pr):
     return "\n".join(out)
 
 
+# 문단의 소스 줄바꿈 표지. 줄들을 " \x02" 로 이어 두면 process_inline 이 기울임·굵게·산세·방점 같은
+# 인라인 서식 규칙을 돌릴 때만 이 자리를 개행으로 바꿔서(`.` 이 개행에는 안 걸린다) 서식이 줄 경계를
+# 넘지 못하게 하고, 끝나면 다시 공백 하나로 되돌린다. 수식·링크 등은 예전처럼 줄을 넘을 수 있다.
+_SOFT_NL = " \x02"
+
+
 def _join_wrapped_lines(content, cont_lines):
     r"""리스트 항목의 첫 줄(content) 뒤에 마커 없이 이어지는 문단 줄(cont_lines)을
     합친다. render_paragraph()와 정확히 같은 규칙이다 — 줄 끝에 공백 두 칸이
@@ -6632,7 +6640,7 @@ def _join_wrapped_lines(content, cont_lines):
             if _BLOCK_PLACEHOLDER_ONLY_RE.match(stripped):
                 joined += "\n"
             else:
-                joined += r" \\ " if seg.endswith("  ") else " "
+                joined += (r" \\ " if seg.endswith("  ") else " ") + "\x02"
     return joined
 
 
@@ -7157,7 +7165,7 @@ def render_paragraph(lines, cfg, pr):
             if is_block_ph:
                 joined += "\n"
             else:
-                joined += r" \\ " if hb else " "
+                joined += (r" \\ " if hb else " ") + "\x02"
     rtl = cfg.get("_rtl")
     if (rtl and rtl["detect"] == "auto" and rtl["method"] in _RTL_BLOCK_METHODS
             and not cfg.get("_rtl_ambient")):
@@ -7513,6 +7521,10 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
                 continue
             if _LINT_MARK_RE.match(blk[0]) or desc_match(blk[0]) is not None:
                 continue
+            if re.match(r"^ {2,}\S", blk[0]):
+                # 들여쓴 줄로 시작하는 블록은 앞 항목에 이어지는 문단이다(항목 안의 코드펜스 뒤 글 등).
+                # 그 뒤에 오는 마커는 같은 목록의 다음 항목이지 문단에 흡수된 것이 아니다.
+                continue
             for k, ln in enumerate(blk[1:], 1):
                 if (st + k) in fenced:
                     continue
@@ -7524,6 +7536,42 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
                     break
 
     _check_orphan_list_markers(blocks)
+
+    # ── 1c. 줄을 넘는 인라인 서식 ─────────────────────────────────
+    # 0.36.0 부터 `*`·`**`·`~~`·`_`·`^^` 서식은 소스의 줄바꿈을 넘지 못한다. 여는 표지와 닫는 표지가
+    # 서로 다른 줄에 있으면 서식은 걸리지 않고 표지가 글자 그대로 남는다. 옛 문서를 위해 알려 준다.
+    _inl_pats = [re.compile(r["pattern"]) for r in DEFAULT_CONFIG["inline"]]
+    for st, blk in blocks:
+        if st in fenced or len(blk) < 2 or ENV_OPEN_RE.match(blk[0]) or FRAME_OPEN_RE.match(blk[0]) \
+                or HEADING_RE.match(blk[0]) or blk[0].lstrip().startswith(("|", "+-", "```", "~~~", "$$")):
+            continue
+        if any((st + k) in fenced for k in range(len(blk))):
+            continue
+        # 리스트 항목·인용 줄은 항목마다 따로 본다(`* 가` / `* 나` 두 항목을 한 서식으로 오인하지 않게)
+        segs, cur_seg = [], []
+        for x in blk:
+            xs = QUOTE_RE.match(x).group(1) if QUOTE_RE.match(x) else x
+            if _LINT_MARK_RE.match(xs) and cur_seg:
+                segs.append(cur_seg); cur_seg = []
+            if _LINT_MARK_RE.match(xs):
+                xs = _LINT_MARK_RE.sub("", xs, count=1)
+            cur_seg.append(xs.strip())
+        segs.append(cur_seg)
+        txt = "\x04".join("\x02".join(sg) for sg in segs)
+        txt = re.sub(r"`[^`]*`", lambda m: "\x03" * len(m.group(0)), txt)
+        txt = re.sub(r"\$[^$]*\$", lambda m: "\x03" * len(m.group(0)), txt)
+        hit = None
+        for pat in _inl_pats:                # 변환기처럼 규칙을 차례로 적용하며, 먹힌 구간은 지운다
+            def _eat(m, _txt=txt):
+                nonlocal hit
+                if "\x02" in m.group(0) and "\x04" not in m.group(0) and hit is None:
+                    hit = _txt[:m.start()].count("\x02") + _txt[:m.start()].count("\x04")
+                return "\x03" * len(m.group(0))
+            txt = pat.sub(_eat, txt)
+        if hit is not None:
+            add(st + hit + 1 + offset, "경고",
+                "서식 표지(`*` `**` `~~` `_` `^^`)가 줄바꿈을 넘어 짝지어집니다. 0.36.0 부터 서식은 한 줄 안에서만 "
+                "걸리므로 이대로는 표지가 글자 그대로 남습니다 — 서식을 한 줄로 합치거나 줄을 다시 나누십시오.")
 
     # ── 2. ::: 짝과 공백 ─────────────────────────────────────────
     depth, opens = 0, []

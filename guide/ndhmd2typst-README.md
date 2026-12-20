@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.22 (시제품)
+# ndhmd2typst 0.1.23 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -79,6 +79,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 - 조사는 `\은` `\는` 처럼 적은 것만 골라 준다. LaTeX 의 `ksjosaref` 처럼 글자로 적은 조사를
   바꾸지는 않는다.
 - 코드 블록 위아래에는 `code-gap:`(기본 `1.2em`)만큼 간격을 더 둔다. `원고_style.typ` 의 `ndhmd-doc` 에서 바꾸고, `0em` 이면 본문 문단 간격과 같다.
+- 인라인 서식(`*` `**` `~~` `_` `^^`)은 소스의 줄바꿈을 넘어 짝지어지지 않는다(ndhmd4tex 0.36.0 과 같다). 여는 표지와 닫는 표지가 다른 줄에 있으면 서식이 걸리지 않고 표지가 글자 그대로 남는다. 수식(`$…$`), 링크, 코드 스팬은 예전처럼 줄을 넘을 수 있다. 서식을 한 줄로 합치거나 줄을 다시 나눈다. ndhmd4tex 의 `--lint` 가 이런 곳을 경고한다.
 - 목록(`itemize`, `enumerate`, `description`, 그리고 `-`/`+`/`/` 로 쓴 목록)은 맨 바깥 목록의 앞뒤에 `list-gap:`(기본 `0.4em`)만큼 문단 간격에 더해 띄우고(합쳐서 약 10pt), 항목 사이는 행 간격(기준선 간격)의 `item-extra:`(기본 `0.1`, 약 1.6pt)만큼 더 벌린다. 안쪽 목록은 앞뒤 간격 없이 항목에 붙는다. 둘 다 `원고_style.typ` 의 `ndhmd-doc` 에서 바꾸고, `list-gap: 0em`, `item-extra: 0` 이면 이전과 같다.
 - 제목·인용·운문·수식 블록 뒤에 빈 줄을 두고 시작하는 문단은 들여 쓴다(`#parindent`).
 - 인용문은 좌우 2.5em 을 들인다. `원고_style.typ` 의 `ndhmd-doc` 에 `quote-margin:` 으로 바꾼다.
