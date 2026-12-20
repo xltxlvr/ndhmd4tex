@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.36.1"
+__version__ = "0.36.2"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -7555,6 +7555,11 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
                 segs.append(cur_seg); cur_seg = []
             if _LINT_MARK_RE.match(xs):
                 xs = _LINT_MARK_RE.sub("", xs, count=1)
+            if xs.lstrip().startswith("\\"):        # 원문 LaTeX 줄(`\renewcommand*{…}` 등)은 서식 대상이 아니다
+                if cur_seg:
+                    segs.append(cur_seg)
+                cur_seg = []
+                continue
             cur_seg.append(xs.strip())
         segs.append(cur_seg)
         txt = "\x04".join("\x02".join(sg) for sg in segs)
@@ -7615,10 +7620,13 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
 
     # ── 3. 표: 둘째 줄이 구분선인가 ──────────────────────────────
     for st, blk in blocks:
-        if st in fenced or "|" not in blk[0] or _LINT_MARK_RE.match(blk[0]):
+        # 색인 `[[용어|색인어]]`, 코드 스팬, 수식, `\|` 안의 세로줄은 표의 칸 구분이 아니다
+        def _bars(ln):
+            return "|" in re.sub(r"\[\[.*?\]\]|`[^`]*`|\$[^$]*\$|\\\|", "", ln)
+        if st in fenced or not _bars(blk[0]) or _LINT_MARK_RE.match(blk[0]):
             continue
         if len(blk) >= 2 and not TABLE_SEP_RE.match(blk[1]):
-            if sum(1 for ln in blk if "|" in ln) >= 2:
+            if sum(1 for ln in blk if _bars(ln)) >= 2:
                 add(st + 1 + offset, "경고",
                     "표처럼 보이지만 둘째 줄이 정렬 구분선(`|---|---|`)이 아니어서 "
                     "평범한 문단이 됩니다.")
