@@ -26,7 +26,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.36.2"
+__version__ = "0.36.3"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -3448,7 +3448,7 @@ def protect_inline_code(text, cfg, local):
         i = close_end
     return "".join(out)
 # 앞의 \\\$ 는 원문에 직접 쓴 이스케이프된 달러(리터럴 $)로, 수식 구분자로 세지 않고 그대로 통과시킨다.
-INLINE_MATH_RE = re.compile(r"(\\\$|\$(?:[^$\n\\]|\\.)+?\$|\\\([^)]*?\\\))")
+INLINE_MATH_RE = re.compile(r"(\\\$|\$(?:[^$\n\\]|\\.)+?\$|\\\((?s:.)*?\\\))")
 
 
 def build_macro_re(cfg):
