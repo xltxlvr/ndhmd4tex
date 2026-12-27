@@ -8,6 +8,7 @@
 import argparse
 import copy
 import itertools
+import json
 import re
 import sys
 import os
@@ -26,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.36.3"
+__version__ = "0.37.0"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -1667,7 +1668,7 @@ def resolve_inherited_meta(main_path, sub_text, sub_path, cli_setup=None, cli_de
 #감싼 경우도 마찬가지로 건드리지 않는다 — 이 파일 다른 곳(COMMENT_RE,
 # DISPLAY_MATH_RE 등)과 동일하게 (?<!`)/(?!`) 가드로 처리한다.
 
-INCLUDE_RE = re.compile(r"(?<!`)\{\{([^{}\n]+?)\}\}(?!`)")
+INCLUDE_RE = re.compile(r"(?<!`)\{\{(?!=)([^{}\n]+?)\}\}(?!`)")     # `{{=이름}}` 은 external 변수 참조
 
 
 class IncludeError(Exception):
@@ -2156,7 +2157,7 @@ def resolve_includes(text, base_dir: Path, pr=None, self_path=None, _chain=None,
     return "\n".join(out)
 
 
-_INCLUDE_WHOLE_LINE_RE = re.compile(r"^\s*\{\{([^{}\n]+?)\}\}\s*$")
+_INCLUDE_WHOLE_LINE_RE = re.compile(r"^\s*\{\{(?!=)([^{}\n]+?)\}\}\s*$")
 
 
 def _resolve_single_include(raw_name, target_resolver, pr, base_dir, _chain, _depth):
@@ -2741,16 +2742,16 @@ def render_showexam(src, rendered, opts, cfg):
 EXTERNAL_CACHE_DIR = "_external"
 _EXT_INFO_RE = re.compile(r"^external\b[ \t]*(.*)$")
 _EXT_FIGURE_RESULTS = ("pdf", "png", "svg", "jpg", "jpeg", "eps")
-_EXT_TEXT_RESULTS = ("text", "markdown", "md", "tex", "math")
+_EXT_TEXT_RESULTS = ("text", "markdown", "md", "tex", "math", "none")
 _EXT_WEB_OK = ("png", "svg", "jpg", "jpeg")
-_EXT_OWN_OPTS = ("tool", "crop", "timeout")
+_EXT_OWN_OPTS = ("tool", "crop", "timeout", "result", "echo")
 
 
 class ExternalError(Exception):
     pass
 
 
-def _ext_run(cmd_template, vals, cwd, timeout, what):
+def _ext_run(cmd_template, vals, cwd, timeout, what, env=None):
     """명령 템플릿을 돌린다. 템플릿을 먼저 낱말로 나눈 뒤 자리를 채운다 —
     경로를 채운 다음에 나누면 Windows 경로의 역슬래시가 깨진다."""
     try:
@@ -2761,7 +2762,7 @@ def _ext_run(cmd_template, vals, cwd, timeout, what):
         raise ExternalError(f"{what}: 명령이 비어 있습니다.")
     try:
         proc = subprocess.run(argv, cwd=str(cwd), capture_output=True, timeout=timeout,
-                              encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace", env=env)
     except FileNotFoundError:
         raise ExternalError(f"{what}: '{argv[0]}' 을(를) 실행할 수 없습니다. 설치돼 있고 PATH 에 있는지 확인하십시오.")
     except subprocess.TimeoutExpired:
@@ -2819,6 +2820,74 @@ def _pdf_to_png(pdf, png, dpi=150):
     return False
 
 
+def _ext_commas(info):
+    """펜스 정보 줄의 `tool=py result=tex` 처럼 쉼표 없이 공백으로 이은 옵션도 받는다.
+    따옴표·중괄호 밖에서 공백 뒤에 `이름=` 이 오면 쉼표로 본다."""
+    out, quote, depth, i = [], "", 0, 0
+    while i < len(info):
+        c = info[i]
+        if quote:
+            if c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth = max(0, depth - 1)
+        elif c.isspace() and not depth:
+            j = i
+            while j < len(info) and info[j].isspace():
+                j += 1
+            prev = "".join(out).rstrip()
+            if prev and not prev.endswith(",") and re.match(r"[A-Za-z_]\w*=", info[j:]):
+                out.append(", ")
+                i = j
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+_EXT_VAR_RE = re.compile(r"((?P<q>`+)(?!`).*?(?<!`)(?P=q)(?!`))|\{\{=\s*([^{}\n]+?)\s*\}\}")
+
+
+def _ext_load_vars(path, cfg, what):
+    """블록이 내놓은 변수 파일(JSON 객체)을 문서의 변수 표에 합친다. 나중 것이 이긴다."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ExternalError(f"{what}: 변수 파일 {Path(path).name} 을(를) 읽지 못했습니다 ({e}).")
+    if not isinstance(data, dict):
+        raise ExternalError(f"{what}: 변수 파일은 {{\"이름\": 값, ...}} 꼴의 JSON 객체여야 합니다.")
+    table = cfg.setdefault("_ext_vars", {})
+    for k, v in data.items():
+        if isinstance(v, bool):
+            v = "true" if v else "false"
+        elif isinstance(v, (int, float, str)):
+            v = v if isinstance(v, str) else repr(v)
+        else:
+            raise ExternalError(f"{what}: 변수 '{k}' 의 값은 글자나 숫자여야 합니다.")
+        table[str(k).strip()] = v
+
+
+def _ext_subst(text, cfg, where=""):
+    """`{{=이름}}` 을 변수 값으로 바꾼다. 코드 스팬 안은 건드리지 않고, 없는 이름은 오류다."""
+    if "{{=" not in text:
+        return text
+    table = cfg.get("_ext_vars") or {}
+
+    def _sub(m):
+        if m.group(1) is not None:
+            return m.group(1)
+        name = m.group(3)
+        if name not in table:
+            known = ", ".join(sorted(table)) or "(없음)"
+            raise ExternalError(f"{where}정의되지 않은 external 변수 '{name}' 입니다. 정의된 변수: {known}")
+        return table[name]
+    return _EXT_VAR_RE.sub(_sub, text)
+
+
 def run_external(body, opts, cfg, base_dir, web=False):
     """external 블록 하나를 처리해 ("figure", 원고 폴더 기준 경로) 또는
     ("text"|"markdown"|"tex", 글) 을 돌려준다. 실패하면 ExternalError.
@@ -2840,6 +2909,29 @@ def run_external(body, opts, cfg, base_dir, web=False):
         raise ExternalError(f"{what}: result '{result}' 을(를) 알 수 없습니다 "
                             f"({' '.join(_EXT_FIGURE_RESULTS + _EXT_TEXT_RESULTS)}).")
     is_fig = result in _EXT_FIGURE_RESULTS
+    if opts.get("result"):                  # 펜스에서 글 결과의 종류만 바꿀 수 있다(그림 ↔ 글은 안 된다)
+        ov = str(opts["result"]).strip().lower()
+        if ov not in _EXT_TEXT_RESULTS or is_fig:
+            raise ExternalError(f"{what}: 펜스의 result={ov} 은(는) 도구가 글 결과(text markdown tex math none)를 "
+                                f"내는 경우에만 그 가운데 하나로 바꿀 수 있습니다.")
+        result = ov
+    base_dir = Path(base_dir).resolve()
+
+    def _read_files(key):
+        names = conf.get(key) or []
+        if isinstance(names, str):
+            names = [names]
+        parts = []
+        for nm in names:
+            fp = (base_dir / str(nm)).resolve()
+            if not fp.is_file():
+                raise ExternalError(f"{what}: {key} 파일 '{nm}' 이(가) 없습니다 ({fp}).")
+            parts.append(fp.read_text(encoding="utf-8"))
+        return parts
+    prelude_parts = _read_files("prelude")      # 블록 앞에 붙는다
+    dep_parts = _read_files("deps")             # 해시에만 들어간다(블록이 불러 쓰는 파일)
+    prelude_text = "\n".join(p.rstrip("\n") for p in prelude_parts)
+    use_vars = str(conf.get("vars", "")).strip().lower() in ("1", "true", "yes", "on")
 
     def _flag(v):
         return str(v).strip().lower() in ("1", "true", "yes", "on")
@@ -2851,13 +2943,15 @@ def run_external(body, opts, cfg, base_dir, web=False):
 
     ext = str(conf.get("ext", "txt")).lstrip(".")
     digest = hashlib.sha1(repr((name, str(conf.get("run")), ext, result, str(conf.get("output")),
-                                crop, body)).encode("utf-8")).hexdigest()[:16]
-    base_dir = Path(base_dir).resolve()
+                                crop, body, prelude_text, dep_parts, use_vars)).encode("utf-8")).hexdigest()[:16]
     cache = base_dir / EXTERNAL_CACHE_DIR
     base = cache / f"{name}-{digest}"
     src = Path(str(base) + "." + ext)
     vals = {"src": str(src), "base": str(base), "dir": str(cache), "result": result}
     vals["out"] = str(base) + "." + (result if is_fig else "out")
+    vars_path = Path(str(base) + ".vars.json")
+    if use_vars:
+        vals["vars"] = str(vars_path)
     out_tmpl = conf.get("output")
     produced = Path(str(out_tmpl) % vals) if out_tmpl else Path(vals["out"])
     final = Path(vals["out"])          # 캐시에 남기는 이름은 언제나 base.<result>
@@ -2868,8 +2962,12 @@ def run_external(body, opts, cfg, base_dir, web=False):
                 f"{what} 을(를) 실행해야 하는 ```external 블록이 있습니다. 외부 도구는 --external 옵션을 "
                 f"줘야 실행합니다 (결과가 {EXTERNAL_CACHE_DIR}/ 에 이미 있으면 옵션 없이도 씁니다).")
         cache.mkdir(parents=True, exist_ok=True)
-        src.write_text(body + "\n", encoding="utf-8")
-        proc = _ext_run(conf["run"], vals, base_dir, timeout, what)
+        src.write_text((prelude_text + "\n" if prelude_text else "") + body + "\n", encoding="utf-8")
+        env = None
+        if use_vars:
+            vars_path.unlink(missing_ok=True)
+            env = dict(os.environ, NDHMD_VARS=str(vars_path))
+        proc = _ext_run(conf["run"], vals, base_dir, timeout, what, env=env)
         if not is_fig and not out_tmpl:
             produced.write_text(proc.stdout or "", encoding="utf-8")
         if not produced.is_file():
@@ -2883,6 +2981,8 @@ def run_external(body, opts, cfg, base_dir, web=False):
         if produced != final:
             shutil.move(str(produced), str(final))
 
+    if use_vars and vars_path.is_file():
+        _ext_load_vars(vars_path, cfg, what)
     if not is_fig:
         text = final.read_text(encoding="utf-8", errors="replace").rstrip("\n")
         return ("markdown" if result == "md" else result), text
@@ -2916,6 +3016,22 @@ def _unbrace_attr(v):
 def _external_replacement(body, opts, cfg, base_dir, web):
     """external 블록 자리에 놓을 마크다운 줄들."""
     kind, value = run_external(body, opts, cfg, base_dir, web)
+    echo = []
+    if str(opts.get("echo", "")).strip().lower() in ("1", "true", "yes", "on"):
+        conf = (cfg.get("external") or {}).get(_unbrace_attr(opts.get("tool"))) or {}
+        ext = str(conf.get("ext", "txt")).lstrip(".")
+        lang = str(conf.get("lang") or {"py": "python", "js": "javascript", "rb": "ruby", "sh": "bash",
+                                         "r": "r", "R": "r", "txt": ""}.get(ext, ext))
+        eticks = "`" * max([3] + [len(m.group(0)) + 1 for m in re.finditer(r"`{3,}", body)])
+        echo = [eticks + lang] + body.split("\n") + [eticks, ""]
+    if kind == "none":
+        return echo[:-1] if echo else []
+    if echo:
+        return echo + _external_replacement_inner(kind, value, opts, web)
+    return _external_replacement_inner(kind, value, opts, web)
+
+
+def _external_replacement_inner(kind, value, opts, web):
     if kind == "figure":
         caption = _unbrace_attr(opts.get("caption")) if "caption" in opts else ""
         attrs = []
@@ -2952,14 +3068,17 @@ def expand_external(text, cfg, base_dir, sync_events=None, web=False):
     설명하려고 더 긴 펜스 안에 넣어 둔 external 예제를 실행하지 않기 위해서다).
 
     sync_events 가 주어지면 (시작줄, 끝줄, 바뀐 줄 수) 를 기록한다."""
-    if "external" not in text:
+    if "external" not in text and "{{=" not in text:
         return text
     lines = text.split("\n")
     out = []
+    prose = []          # (out 의 위치, 원고 줄 번호): 보통 글 줄 — 변수 참조를 나중에 바꾼다
     i, n = 0, len(lines)
     while i < n:
         m = _SE_FENCE_OPEN_RE.match(lines[i])
         if not m:
+            if "{{=" in lines[i]:
+                prose.append((len(out), i + 1))
             out.append(lines[i])
             i += 1
             continue
@@ -2980,8 +3099,9 @@ def expand_external(text, cfg, base_dir, sync_events=None, web=False):
         if info_m is None or not closed:
             out.extend(lines[start:i])
             continue
-        opts = parse_figure_attrs(info_m.group(1))
-        rep = _external_replacement("\n".join(body_lines), opts, cfg, base_dir, web)
+        opts = parse_figure_attrs(_ext_commas(info_m.group(1)))
+        body_txt = _ext_subst("\n".join(body_lines), cfg, f"본문 {start + 1}행의 external 블록: ")
+        rep = _external_replacement(body_txt, opts, cfg, base_dir, web)
         # 결과를 앞뒤 글과 떼어 놓으려고 빈 줄을 두르되, 바로 옆이 `||` 이면 두지
         # 않는다. `||` 앞의 빈 줄은 "줄을 바꿔 잇기"라는 뜻이라, 여기서 빈 줄을
         # 끼우면 원고에 없는 줄바꿈이 생긴다.
@@ -2994,6 +3114,9 @@ def expand_external(text, cfg, base_dir, sync_events=None, web=False):
         if sync_events is not None:
             sync_events.append((start, i, len(rep)))
         out.extend(rep)
+    # 글 속의 `{{=이름}}` 은 모든 블록이 돈 뒤에 바꾼다 — 값을 내는 블록보다 앞에서 써도 된다.
+    for k, ln_no in prose:
+        out[k] = _ext_subst(out[k], cfg, f"본문 {ln_no}행: ")
     return "\n".join(out)
 
 

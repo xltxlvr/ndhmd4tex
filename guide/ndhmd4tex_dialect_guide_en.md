@@ -2491,20 +2491,80 @@ external:
 |---|---|---|
 | `run` | (required) | The command. It is split into words and run without a shell |
 | `ext` | `txt` | Extension of the file the block content is saved to |
-| `result` | `pdf` | Figures: `pdf` `png` `svg` `jpg` `eps` / text: `text` `markdown` `tex` `math` |
+| `result` | `pdf` | Figures: `pdf` `png` `svg` `jpg` `eps` / text: `text` `markdown` `tex` `math` `none` (0.37.0; discards the output) |
 | `output` | `%(base)s.<result>` | Where the tool leaves its result. For text results, omit it to capture standard output |
 | `crop` | `false` | `true` runs `pdfcrop` on a PDF result |
 | `timeout` | `60` | Time limit in seconds |
 | `web`, `web_output` | none | Command that makes the image (PNG) for `ndhmd2html`, and its result file |
+| `vars` | `false` | `true` lets a block hand values out (see "Passing values" below) |
+| `prelude` | none | File(s) prepended to every block of this tool. Editing it re-runs the blocks |
+| `deps` | none | Files the blocks import. Editing them re-runs the blocks |
+| `lang` | from `ext` | Language name used when `echo=true` shows the code |
 
 Placeholders available in commands: `%(src)s` (the file holding the block
 content), `%(base)s` (output path without extension), `%(out)s` (output file),
 `%(dir)s` (cache folder). Commands run in the manuscript's folder.
 
-On the fence line, `tool` (required) plus `crop` and `timeout` (which override
-the tool definition) belong to this feature; everything else is passed on as
-figure attributes — `caption`, `label`, `width`, `height`, `place` and the rest
-of chapter 15.
+On the fence line, `tool` (required) plus `crop`, `timeout`, `result` and `echo`
+belong to this feature; everything else is passed on as figure attributes —
+`caption`, `label`, `width`, `height`, `place` and the rest of chapter 15's
+attributes. Options may be separated by commas or by spaces
+(`tool=py result=tex echo=true`).
+
+- `crop` and `timeout` override the tool definition.
+- `result=` changes only the kind of a text result (0.37.0): `text` `markdown`
+  `tex` `math` `none`. It cannot be used with a tool that produces figures. Use it
+  when one tool has to give text in one block and LaTeX in another. `none` runs the
+  block and discards the output (a block that only hands out values).
+- `echo=true` shows the block's code as a code block first, with the result below
+  it (0.37.0).
+
+**Passing values** (0.37.0). Each block gets its own process, so no variables
+carry over between blocks. Instead, a block can hand values out, and the text
+and later blocks take them with `{{=name}}`.
+
+```yaml
+external:
+  py:
+    run: "python3 %(src)s"
+    ext: py
+    result: markdown
+    vars: true               # lets blocks hand values out
+    prelude: setup.py        # common code prepended to every block
+    deps: [mylib.py]         # files the blocks import (hashed only)
+```
+
+````
+```external tool=py result=none
+import json, os
+json.dump({"mean": 500, "n": 30}, open(os.environ["NDHMD_VARS"], "w"))
+```
+
+The mean is {{=mean}} and the sample has {{=n}} items.
+````
+
+- **Handing out:** a tool with `vars: true` receives the path of a variables file in
+  the environment variable `NDHMD_VARS` and at the `%(vars)s` place of its command.
+  Write a JSON object `{"name": value, ...}` to it. Values must be strings or
+  numbers (booleans become `true`/`false`); for the same name the later block wins.
+- **Taking:** use `{{=name}}` in the text and in the **content of later blocks**. It
+  is replaced by the value when converting — exactly as if you had typed that text,
+  so formatting (thousands separators and the like) is made by the side that
+  produces the value. The `=` tells it apart from the include syntax `{{file.md}}`.
+  Code spans (`` `{{=name}}` ``) and code fences are left alone. An undefined name
+  is an error with a line number.
+- **Order:** the text is filled in after all blocks have run, so you may use a
+  value before the block that produces it. A value used inside a block must come
+  from an earlier block.
+- **Cache:** values are stored with the result in `_external/` and restored
+  without `--external`. A block that takes a value has different content when the
+  value changes, so it re-runs by itself. The contents of the `prelude` and `deps`
+  files are hashed too, so editing the common code re-runs every affected block.
+- `ndhmd2html` is the same; the values appear in the HTML too.
+
+`prelude` lets the setup that blocks share — Python imports, a random seed — live
+in one file (each block starts from scratch in its own process). Line numbers in
+errors are shifted by the length of the prepended `prelude`.
 
 **How results are placed.**
 
@@ -2549,8 +2609,8 @@ of chapter 15.
 - **A failure stops the conversion.** An unregistered tool, a missing
   executable, a non-zero exit code, a timeout and a missing result file are all
   errors. No `.tex` is written.
-- Each block gets its own process. No variables or state carry over between
-  blocks.
+- Each block gets its own process. No state carries over between blocks (pass
+  values with "Passing values" above).
 - An `external` example placed inside a longer fence (four backticks) to
   explain the syntax is not run. Inside `showexam` you get both the source and
   the executed result.

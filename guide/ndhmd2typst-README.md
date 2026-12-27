@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.23 (시제품)
+# ndhmd2typst 0.1.24 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -60,12 +60,21 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 제목·저자·날짜, 목차·그림 차례, 헤딩, 문단과 `||`, 인라인 서식·방점, 각주, 색인(`!` `@` 포함),
 상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
 정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), 머릿표 목록(`:::{enumerate}`, `:::{itemize}`), `{{포함}}`,
-문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
+`external` 블록과 `{{=변수}}`(아래 "external"), 문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
+
+## external (0.1.24)
+
+mapping 의 `external:` 에 등록한 도구를 부르는 ```` ```external ```` 블록을 ndhmd4tex·ndhmd2html 과 같은 규칙과 같은 캐시(`_external/`)로 푼다. 실행하려면 `--external` 을 준다(결과가 캐시에 이미 있으면 없어도 된다).
+
+- 글 결과(`text` `markdown`)는 그 자리에 끼워지고, `math` 는 인라인 수식으로 나온다. `tex` 결과는 raw LaTeX 라 생략한다.
+- 그림 결과는 PDF 를 그대로 `image()` 로 넣는다(Typst 가 PDF 를 직접 읽는다). 캡션·라벨·`width=`·상호참조는 일반 그림과 같다.
+- ndhmd4tex 0.37.0 의 `{{=이름}}` 변수, `result=none`, `echo`, `prelude`, `deps` 도 같게 따른다. 변수는 값을 내는 블록이 글보다 뒤에 있어도 된다.
+- 옆의 ndhmd4tex 가 external 을 모르는 옛 판이면 블록을 풀지 못하고 경고만 한다.
 
 ## 아직 안 되는 것
 
 - 원고 안에 손으로 적는 문헌 목록(`:::{thebibliography}` 의 `\bibitem`). 항목을 `.bib` 파일로 옮기면 `bibliography:` 로 쓸 수 있다.
-- raw LaTeX (TikZ, tabular/tblr, `{{tex:..}}`), `external`, `showexam`, Beamer, RTL 설정
+- raw LaTeX (TikZ, tabular/tblr, `{{tex:..}}`), `showexam`, Beamer, RTL 설정
 - PDF↔원고 찾기(`--syncinfo`)
 - `align` 의 행별 번호와 둘째 이후 라벨
 - `preamble:` `class:` `classoption:` 의 LaTeX 설정 (용지는 `원고_style.typ` 에서)

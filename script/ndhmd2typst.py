@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.23"
+__version__ = "0.1.24"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1411,12 +1411,31 @@ def bib_call(ctx):
     return "#bib(%s)" % ", ".join(args)
 
 
+_ENSURE_MATH_RE = re.compile(r"(?m)^```tex\n\\ensuremath\{(.*)\}\n```$")
+
+
+def expand_external(body, ctx):
+    """```external 블록과 {{=변수}} 를 ndhmd4tex 의 규칙·캐시(_external/)로 푼다.
+    실행에는 --external 이 필요하고, 결과가 캐시에 있으면 없어도 된다. 그림 결과는 PDF 를
+    그대로 쓴다(Typst 가 PDF 를 직접 넣는다). result: math 는 인라인 수식으로 낸다."""
+    fn = getattr(nd, "expand_external", None)
+    if fn is None:
+        if re.search(r"(?m)^ {0,3}```+[ \t]*external", body):
+            ctx.warn("옆의 ndhmd4tex 가 옛 판이라 external 블록을 풀지 못합니다(새 판이 필요).")
+        return body
+    ctx.cfg["_external_enabled"] = bool(getattr(ctx, "external", False))
+    body = fn(body, ctx.cfg, ctx.base_dir)
+    # result: math 는 raw tex 펜스(\\ensuremath{…}) 로 오므로 Typst 가 읽는 \\(…\\) 로 바꾼다
+    return _ENSURE_MATH_RE.sub(lambda m: "\\(" + m.group(1) + "\\)", body)
+
+
 def convert(body, ctx, src):
     if re.search(r"(?m)^ {0,3}```+[ \t]*showexam", body):
         ctx.warn("showexam 은 아직 지원하지 않습니다(결과 칸이 나오지 않습니다).")
     setup_bibliography(ctx)
     ctx.lang = detect_lang(ctx.meta, body)
     body = nd.resolve_includes(body, ctx.base_dir, _RawTex(ctx), self_path=src)
+    body = expand_external(body, ctx)
     body = protect_blocks(body, ctx)
     if re.search(r"(?m)^={4,}", body):
         ctx.warn("Beamer 프레임(=====)은 아직 지원하지 않아 글자 그대로 나옵니다.")
@@ -1501,6 +1520,8 @@ def main(argv=None):
     ap.add_argument("--config", help="mapping yaml")
     ap.add_argument("--setup")
     ap.add_argument("--pdf", action="store_true", help="typst 로 PDF 까지 만든다")
+    ap.add_argument("--external", action="store_true",
+                    help="```external 블록의 외부 도구 실행을 허용한다(mapping 의 external: 에 등록한 도구만)")
     ap.add_argument("--fetch-images", action="store_true", help="URL 그림을 _images/ 에 내려받는다")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
@@ -1531,8 +1552,9 @@ def main(argv=None):
         top = meta.get("toplevel")
         ctx = Ctx(cfg, meta, src.parent)
         ctx.fetch = a.fetch_images
+        ctx.external = a.external
         content = convert(body, ctx, src)
-    except (nd.SourceError, nd.SetupError, nd.ConfigError, nd.IncludeError) as e:
+    except (nd.SourceError, nd.SetupError, nd.ConfigError, nd.IncludeError, getattr(nd, "ExternalError", nd.SourceError)) as e:
         print("오류: %s" % e, file=sys.stderr)
         return 1
 
