@@ -1,35 +1,12 @@
 ---
+setup: articlelike.nmd
 title: 중심극한정리(Central Limit Theorem)의 예시
 author: 한글 텍 사용자 그룹
 date: 2023-08-10
-class: oblivoir
-classoption: a4paper,hidelinks
-toplevel: section
 maketitle: true
 tocloft:
   toc: true
   asterisk: true
-preamble: |
-  \IfFontExistsTF{KoPubBatang Light}{%
-    \setmainfont{STIX Two Text}
-    \setsansfont{TeX Gyre Heros}
-    \setkomainfont(KoPubBatang Light)(KoPubBatang Bold)(KoPubDotum Light)[Scale=MatchUppercase]
-    \setkosansfont(KoPubDotum Light)(KoPubDotum Bold)(KoPubDotum Medium)[Scale=MatchUppercase]
-  }{%
-    \setkomainfont(Noto Serif CJK KR)(Noto Serif CJK KR Bold)(Noto Sans CJK KR)
-    \setkosansfont(Noto Sans CJK KR)(Noto Sans CJK KR Bold)
-  }
-  \usepackage{amsmath}
-  \usepackage{pgfplots}
-  \pgfplotsset{compat=1.18}
-  \usepackage{tabularray}
-  \usepackage{minted}
-  \providecommand\pkg[1]{\textsf{#1}}
-  \providecommand\cs[1]{\texttt{\textbackslash #1}}
-  \renewcommand\contentsname{목 차}
-  \sideparmargin{outer}
-  \maxsecnumdepth{subsection}
-  \makeindex
 mappingrule: |
   external:
     py:
@@ -59,8 +36,6 @@ ndvars(N=len(balls), lo=min(balls), hi=max(balls), n=n, reps=reps,
        xbarmean=fmean(xbars), lbound=lbound, ubound=ubound, inside=inside,
        inpct=100*inside/reps)
 ```
-
-\mainmatter
 
 # 중심극한정리
 
