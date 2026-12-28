@@ -66,7 +66,7 @@ ndvars(N=len(balls), lo=min(balls), hi=max(balls), n=n, reps=reps,
 
 [[상자]] 안에 {{=lo}}에서 {{=hi}}까지 숫자가 표시된
 {{=N}}개의 상태가 균질한 공($X$)을 넣고 이를 특정한
-[[모집단]]([[population]])이라고 가정하자.
+모집단([[population]])이라고 가정하자.[[|모집단]]
 이 모집단의 [[평균]] $\mu$는 {{=mean}}이다.
 모집단의 [[분산]] $\mathrm{var}(X)$는 {{=var}}이다.
 
