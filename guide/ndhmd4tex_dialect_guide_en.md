@@ -2144,6 +2144,8 @@ before display math / raw environments are protected — so that any
 `\begin{...}`-like text that happens to land inside a comment is removed
 before it could ever be mistaken for a real raw environment.
 
+So if a note inside a comment quotes a tag marker (`<!-- #name -->`) as an example, its `-->` closes the outer comment and the rest of the note is printed in the body.
+
 ### 9.1. Line comments — `linecomment: true`
 
 One thing LaTeX users often miss is a plain single-line comment. Setting
