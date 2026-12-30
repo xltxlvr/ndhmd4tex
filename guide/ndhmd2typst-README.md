@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.24 (시제품)
+# ndhmd2typst 0.1.25 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -61,6 +61,10 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
 정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), 머릿표 목록(`:::{enumerate}`, `:::{itemize}`), `{{포함}}`,
 `external` 블록과 `{{=변수}}`(아래 "external"), 문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
+
+## 조건·반복·태그 포함 (0.1.25)
+
+ndhmd4tex 0.38.0 의 `:::{if 이름=값}`, `:::{ifnot …}`, `:::{for 변수 in 값목록}`, `{{파일#태그}}`(파일의 일부만 포함)를 ndhmd4tex·ndhmd2html 과 같은 규칙으로 푼다. 값은 front matter 의 `define:` 이나 `--define 이름=값` 으로 주고(여러 번 가능, 명령줄이 우선) `{{=이름}}` 으로도 쓴다. 태그 목록을 보거나 표지를 다는 `--list-tags` `--autotag` 는 ndhmd4tex 쪽 도구다. 옆의 ndhmd4tex 가 0.38.0 보다 옛 판이면 `:::{for}`/`:::{if}` 를 풀지 못하고 경고한다.
 
 ## external (0.1.24)
 

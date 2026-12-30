@@ -1,4 +1,4 @@
-% ndhmd4tex 0.37.0 Cheat Sheet
+% ndhmd4tex 0.38.1 Cheat Sheet
 % xelatex cheatsheet.tex
 %! KSRC --xelatex
 \documentclass[a4paper,landscape]{article}
@@ -48,7 +48,7 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
 \renewcommand{\footrulewidth}{0.3pt}
-\fancyfoot[L]{\footnotesize\color{sub}ndhmd4tex 0.35.1 Cheat Sheet}
+\fancyfoot[L]{\footnotesize\color{sub}ndhmd4tex 0.38.1 Cheat Sheet}
 \fancyfoot[C]{\footnotesize\color{sub}자세한 내용은 \texttt{ndhmd4tex\_dialect\_guide.md}}
 \fancyfoot[R]{\footnotesize\color{sub}ktug.org}
 
@@ -82,7 +82,7 @@
 \begin{document}
 
 {\sffamily\bfseries\large\color{acc} ndhmd4tex}\quad
-{\sffamily\small 마크다운 방언 치트시트 \textcolor{sub}{— 0.35.1}}\hfill
+{\sffamily\small 마크다운 방언 치트시트 \textcolor{sub}{— 0.38.1}}\hfill
 {\footnotesize\color{sub}오류를 내지 않고 조용히 달라지는 항목은 \textcolor{acc}{\textbf{굵게}} 표시}
 
 \vspace{1.5pt}\hrule height 0.6pt
@@ -111,6 +111,8 @@
 \C{--pandoc[=...]} & 본문만 pandoc에 \\
 \C{--mmd[=...]} & 본문만 MultiMarkdown에 \\
 \C{--external} & \C{external} 도구 실행 허용 \\
+\C{--define 이름=값} & \C{if} 조건용 값 \\
+\C{--list-tags}, \C{--autotag} & 태그 목록 / 표지 달기 \\
 \C{--inherit-meta m.md} & 헤더는 main 것(장 하나만) \\
 \C{--fetch-images} & url 이미지 다운로드 \\
 \C{--animation[=N]} & 애니 GIF를 프레임으로 \\

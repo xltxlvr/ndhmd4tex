@@ -1,5 +1,10 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.25 (2026-12-30)
+- ndhmd4tex 0.38.0~0.38.1 / ndhmd2html 0.17.0 의 조건·반복·태그 포함을 따른다. 변환 앞머리에서 `nd.prepare_flow` 와 `nd.expand_flow` 를 불러 `:::{for}` `:::{if}` `:::{ifnot}` 를 풀고(포함된 파일 본문에도 적용된다), `{{파일#태그}}` 는 `nd.resolve_includes` 가 그대로 처리한다. `--define 이름=값` 옵션을 추가했고 front matter 의 `define:` 도 읽는다. 이전에는 `{{파일#=변수}}` 가 든 원고가 오류로 멈추고 `:::{if}` 는 일반 환경으로 남았다.
+- 확인: 태그 포함(문단·절), `define:` 에 따른 `if`, `--define` 덮어쓰기, `for k in 1..3` 의 목록, `for t in 파일` 의 태그 반복이 맞게 풀려 PDF 로 컴파일된다. 원고 속 `<!-- #이름 -->` 표지는 출력에 영향이 없다. 기존 샘플 4개의 `.typ` 이 ndhmd4tex 0.37.0 과 0.38.1 에서 같다.
+
+
 ## 0.1.24 (2026-12-28)
 - `external` 블록과 `{{=변수}}` 를 푼다(ndhmd2html 과 같은 방식). 본문에 `nd.expand_external` 을 돌려 ndhmd4tex 의 규칙·캐시(`_external/`)를 그대로 쓴다. `--external` 옵션을 추가했다(없으면 캐시에 있는 결과만 쓰고, 실행이 필요하면 오류로 멈춘다). 이전에는 `external` 블록을 조용히 생략하고 `{{=n}}` 은 글자로 남았다. ndhmd4tex 0.37.0 의 변경(변수 `{{=이름}}`, `result=none`, `echo`, `prelude`, `deps`, 공백으로 이은 펜스 옵션)이 같이 따라온다.
 - 결과의 쓰임: `text`/`markdown` 은 끼워 넣고, `math` 는 `\(…\)` 인라인 수식(`#m(…)`)으로, 그림은 PDF 를 그대로 `image()` 에 넣는다(Typst 가 PDF 를 읽으므로 HTML 처럼 PNG 를 따로 만들지 않는다). `tex` 결과는 raw LaTeX 라 생략한다.

@@ -4589,6 +4589,92 @@ time the file count changes.
 - Works as one piece of a comma-separated list too (`?=1-3,7-*`), and
   together with the `tex:` prefix.
 
+### 20.3. Taking only part of a file (`{{file#tag}}`)
+
+To pull a different text per device model or edition from the same source, or to reuse a few paragraphs of one file in another document, put a **tag** at the place to be taken. A tag is an HTML comment, so other converters simply ignore it.
+
+```markdown
+<!-- #power -->
+Hold the power button for 3 seconds to switch on.
+
+<!-- #steps -->
+First …
+
+Second …
+<!-- /#steps -->
+
+## Installation {#install}
+```
+
+```markdown
+{{a.md#power}}
+
+{{a.md#steps}}
+
+{{a.md#install}}
+```
+
+- `<!-- #name -->` tags **the next block** (paragraph, list, table, code fence or `:::` environment). If a closing marker `<!-- /#name -->` with the same name follows, everything between is the range.
+- A heading is a tag even without a marker. Call it by its text (`{{a.md#Installation}}`) or by the `{#id}` at its end; this heading tag takes **the whole section** (up to the next heading of the same or a higher level). An **explicit marker** (`<!-- #name -->`) directly before a heading, in contrast, tags **only the heading line**; to take the whole section with a marker, give it a closing marker.
+- Names may be numbers (`<!-- #1 -->`). Marker lines do not appear in the output.
+- Calling a tag that does not exist is an error that lists the tags the file does have. `--lint` makes the same check. If two tags in a file share a name only the first is used, and `--lint` warns.
+- `--list-tags file.md` shows a file's tags with line numbers and a preview.
+- To avoid tagging by hand use `--autotag`. It fills empty markers `<!-- # -->` with `t001`, `t002`, … (existing numbers are left alone and numbering continues after the highest), and `--autotag=all` marks every untagged block (heading lines included), and `--autotag=blocks` the same without headings. Running it again changes nothing, and the original is kept as `.bak`. `--autotag-dry` only shows what it would do.
+- `{{…}}` and `:::{for}`/`:::{if}` inside the taken piece are resolved as usual. `{{tex:…}}` and `;` range includes do not take tags.
+
+### 20.4. Loops (`:::{for variable in values}`)
+
+Write a repetition once, such as placing the same-numbered pieces of two files side by side.
+
+```markdown
+:::{for i in a.md}
+
+\begin{paracol}{2}
+
+{{a.md#=i}}
+
+\switchcolumn
+
+{{b.md#=i}}
+
+\end{paracol}
+
+:::
+```
+
+- There are three kinds of values: a file name such as `a.md` gives that file's **marker tags** in file order, `1..5` gives numbers, and `A,B,C` is a comma-separated list.
+- Use the variable as `{{=i}}` in text and as `#=i` in a tag position (`{{a.md#=i}}`).
+- The body is repeated for each value and joined with blank lines. If the body is a single list or table line, the results join into one list or table.
+- A tag that is missing from a file during the loop gives a warning and the line is skipped (when one side is shorter). `missing=error` stops instead, and `missing=skip` skips silently, e.g. `:::{for i in a.md missing=error}`.
+- At most 1000 repetitions and 8 levels of nesting. Error messages inside a loop carry `반복 i=3 안` (inside iteration i=3).
+- `for` is expanded before includes, so line numbers for `--syncinfo` are approximate inside the expanded part.
+
+### 20.5. Conditions (`:::{if …}`, `:::{ifnot …}`)
+
+```markdown
+---
+define:
+  model: A
+  product: Widget
+---
+
+:::{if model=A|B}
+Text that applies only to models A and B.
+:::
+
+:::{ifnot model=A}
+Text for models other than A.
+:::
+
+This product is called {{=product}}.
+```
+
+- A condition is `name=value`, `name=value1|value2`, `name!=value`, or a bare name (defined and not `false`, `0` or empty); joining with `&` requires all to hold.
+- Values come from `define:` in the front matter, and `--define name=value` on the command line overrides them. `ndhmd2html` works the same. The same values are available in text as `{{=name}}`.
+- A loop variable can be used in a condition: `:::{if m=A}` inside `:::{for m in A,B}`.
+- You can also ask what kind of piece it is: `:::{if a.md#=i is heading}` / `is not heading`. The kind is decided by the piece's first line: `heading`, `list`, `table`, `fence`, `env` or `paragraph`. For a bilingual text this lets headings print on one line without side columns while everything else goes into `paracol`.
+- Conditions also apply inside included files, so one source can yield several editions: only `--define model=B` changes on the command line.
+
 ---
 
 ## 21. Inheriting a master header (`setup:`)

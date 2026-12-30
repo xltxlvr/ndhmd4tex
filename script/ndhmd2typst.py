@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.24"
+__version__ = "0.1.25"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1434,6 +1434,11 @@ def convert(body, ctx, src):
         ctx.warn("showexam 은 아직 지원하지 않습니다(결과 칸이 나오지 않습니다).")
     setup_bibliography(ctx)
     ctx.lang = detect_lang(ctx.meta, body)
+    if hasattr(nd, "prepare_flow"):       # ndhmd4tex 0.38.0: `:::{for}` `:::{if}` 와 {{파일#태그}}
+        nd.prepare_flow(ctx.meta, ctx.cfg, ctx.base_dir, list(getattr(ctx, "define", None) or []))
+        body = nd.expand_flow(body)
+    elif re.search(r"(?m)^:::\{(?:for|if|ifnot)[\s}]", body):
+        ctx.warn("`:::{for}`/`:::{if}` 는 ndhmd4tex 0.38.0 이상이 있어야 풀립니다.")
     body = nd.resolve_includes(body, ctx.base_dir, _RawTex(ctx), self_path=src)
     body = expand_external(body, ctx)
     body = protect_blocks(body, ctx)
@@ -1520,6 +1525,8 @@ def main(argv=None):
     ap.add_argument("--config", help="mapping yaml")
     ap.add_argument("--setup")
     ap.add_argument("--pdf", action="store_true", help="typst 로 PDF 까지 만든다")
+    ap.add_argument("--define", action="append", default=[], metavar="이름=값",
+                    help="`:::{if 이름=값}` 조건과 {{=이름}} 에 쓰는 값(여러 번 가능, front matter 의 define: 보다 우선)")
     ap.add_argument("--external", action="store_true",
                     help="```external 블록의 외부 도구 실행을 허용한다(mapping 의 external: 에 등록한 도구만)")
     ap.add_argument("--fetch-images", action="store_true", help="URL 그림을 _images/ 에 내려받는다")
@@ -1553,6 +1560,7 @@ def main(argv=None):
         ctx = Ctx(cfg, meta, src.parent)
         ctx.fetch = a.fetch_images
         ctx.external = a.external
+        ctx.define = a.define
         content = convert(body, ctx, src)
     except (nd.SourceError, nd.SetupError, nd.ConfigError, nd.IncludeError, getattr(nd, "ExternalError", nd.SourceError)) as e:
         print("오류: %s" % e, file=sys.stderr)

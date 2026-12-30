@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.37.0"
+__version__ = "0.38.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -1806,9 +1806,475 @@ def _sub_outside_comments(line, start, spans, fn):
     return "".join(out)
 
 
+# --------------------------------------------------------------------------
+# {{파일#태그}} — 포함할 때 파일의 일부만 가져온다 (0.38.0)
+#   표지:  <!-- #이름 -->  다음 블록 하나(제목이면 그 절 전체)
+#          <!-- #이름 --> … <!-- /#이름 -->  닫는 표지가 있으면 그 사이
+#   제목은 표지 없이도 태그다: {{파일#제목 글자}} 또는 제목 끝의 {#id}
+# --------------------------------------------------------------------------
+_TAG_MARK_RE = re.compile(r"^[ \t]*<!--[ \t]*(/?)#([^\s>]*)[ \t]*-->[ \t]*$")
+_HEADING_LINE_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
+_HEADING_ID_RE = re.compile(r"[ \t]*\{#([^\s}]+)\}[ \t]*$")
+
+
+def _split_include_tag(raw_name):
+    """`파일.md#태그` 를 (파일, 태그) 로 나눈다. 태그가 없으면 (raw_name, None).
+    `tex:` 포함과 배치 범위(`;`)는 태그를 받지 않는다."""
+    if raw_name.startswith("tex:") or ";" in raw_name or "#" not in raw_name:
+        return raw_name, None
+    name, _, tag = raw_name.rpartition("#")
+    name, tag = name.strip(), tag.strip()
+    if not name or not tag:
+        return raw_name, None
+    return name, tag
+
+
+def _fenced_line_set(lines):
+    """코드 펜스 안(펜스 줄 포함)의 줄 번호 집합."""
+    fenced, in_fence, flen = set(), False, 0
+    for i, ln in enumerate(lines):
+        if in_fence:
+            fenced.add(i)
+            m = _FENCE_CLOSE_RE.match(ln)
+            if m and len(m.group(1)) >= flen:
+                in_fence = False
+            continue
+        m = _FENCE_OPEN_RE.match(ln)
+        if m:
+            in_fence, flen = True, len(m.group(1))
+            fenced.add(i)
+    return fenced
+
+
+_ENV_LINE_RE = re.compile(r"^(:{3,})[ \t]*(.*)$")
+
+
+def _env_close_index(lines, i, fenced):
+    """lines[i] 가 `:::{…}` 여는 줄일 때 짝이 되는 닫는 줄의 번호(없으면 마지막 줄)."""
+    depth = 0
+    for k in range(i, len(lines)):
+        if k in fenced:
+            continue
+        m = _ENV_LINE_RE.match(lines[k])
+        if not m:
+            continue
+        if m.group(2).strip():
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                return k
+    return len(lines) - 1
+
+
+def _heading_of(line):
+    m = _HEADING_LINE_RE.match(line)
+    if not m:
+        return None
+    text = m.group(2).strip()
+    hid = None
+    mi = _HEADING_ID_RE.search(text)
+    if mi:
+        hid = mi.group(1)
+        text = text[:mi.start()].strip()
+    return len(m.group(1)), text, hid
+
+
+def _block_end(lines, i, fenced):
+    """lines[i] 에서 시작하는 블록의 끝(배타적). 제목은 절 전체, 펜스·환경은 닫는 줄까지,
+    그 밖에는 빈 줄 앞까지."""
+    n = len(lines)
+    if i in fenced:
+        k = i
+        while k < n and k in fenced:
+            k += 1
+        return k
+    h = _heading_of(lines[i])
+    if h:
+        k = i + 1
+        while k < n:
+            if k not in fenced:
+                h2 = _heading_of(lines[k])
+                if h2 and h2[0] <= h[0]:
+                    break
+            k += 1
+        return k
+    if _ENV_LINE_RE.match(lines[i]) and _ENV_LINE_RE.match(lines[i]).group(2).strip():
+        return _env_close_index(lines, i, fenced) + 1
+    k = i
+    while k < n and lines[k].strip() and not (k in fenced and k != i):
+        k += 1
+    return k
+
+
+def _tag_events(lines, fenced):
+    """[(줄, 닫는표지인가, 이름)] — 펜스 밖의 표지만."""
+    ev = []
+    for i, ln in enumerate(lines):
+        if i in fenced:
+            continue
+        m = _TAG_MARK_RE.match(ln)
+        if m:
+            ev.append((i, bool(m.group(1)), m.group(2)))
+    return ev
+
+
+def _strip_tag_markers(seg, fenced_offset_lines=None):
+    out, fenced = [], _fenced_line_set(seg)
+    for i, ln in enumerate(seg):
+        if i not in fenced and _TAG_MARK_RE.match(ln):
+            continue
+        out.append(ln)
+    while out and not out[0].strip():
+        out.pop(0)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def list_tags_of(body):
+    """본문의 태그 목록: [(이름, 종류('표지'|'제목'), 줄(0기준), 미리보기)]."""
+    lines = body.split("\n")
+    fenced = _fenced_line_set(lines)
+    res, seen = [], set()
+    for i, close, name in _tag_events(lines, fenced):
+        if close or not name or name in seen:
+            continue
+        seen.add(name)
+        j = i + 1
+        while j < len(lines) and (not lines[j].strip() or _TAG_MARK_RE.match(lines[j])):
+            j += 1
+        prev = lines[j].strip()[:40] if j < len(lines) else ""
+        res.append((name, "표지", i, prev))
+    for i, ln in enumerate(lines):
+        if i in fenced:
+            continue
+        h = _heading_of(ln)
+        if h:
+            res.append((h[2] or h[1], "제목", i, ln.strip()[:40]))
+    return res
+
+
+def select_tag(body, tag, raw_name=""):
+    """본문에서 태그 구간만 골라 돌려준다. 없으면 IncludeError."""
+    if tag.startswith("="):
+        raise IncludeError(f"{{{{{raw_name}}}}}: 반복 변수 '{tag[1:]}' 을(를) `:::{{for}}` 밖에서 썼습니다.")
+    lines = body.split("\n")
+    fenced = _fenced_line_set(lines)
+    ev = _tag_events(lines, fenced)
+    for i, close, name in ev:
+        if close or name != tag:
+            continue
+        end_i = next((k for k, c, nm in ev if c and nm == tag and k > i), None)
+        if end_i is not None:
+            seg = lines[i + 1:end_i]
+        else:
+            j = i + 1
+            while j < len(lines) and (not lines[j].strip() or (j not in fenced and _TAG_MARK_RE.match(lines[j]))):
+                j += 1
+            if j < len(lines) and j not in fenced and _heading_of(lines[j]) is not None:
+                seg = [lines[j]]         # 표지 바로 뒤의 제목은 그 줄만 태그한다(절 전체는 닫는 표지로)
+            else:
+                seg = lines[j:_block_end(lines, j, fenced)] if j < len(lines) else []
+        seg = _strip_tag_markers(seg)
+        if not seg:
+            raise IncludeError(f"{{{{{raw_name}}}}}: 태그 '{tag}' 의 내용이 비어 있습니다.")
+        return "\n".join(seg)
+    for i, ln in enumerate(lines):
+        if i in fenced:
+            continue
+        h = _heading_of(ln)
+        if h and (h[2] == tag or h[1] == tag):
+            seg = _strip_tag_markers(lines[i:_block_end(lines, i, fenced)])
+            return "\n".join(seg)
+    avail = [t[0] for t in list_tags_of(body) if t[0]]
+    shown = ", ".join(avail[:12]) + (" …" if len(avail) > 12 else "")
+    raise IncludeError(f"{{{{{raw_name}}}}}: 태그 '{tag}' 을(를) 찾지 못했습니다. 있는 태그: {shown or '(없음)'}")
+
+
+# --------------------------------------------------------------------------
+# `:::{for}` 반복과 `:::{if}` 조건 (0.38.0)
+#   포함보다 먼저, 포함된 파일 본문에도 똑같이 적용된다(_FLOW_HOOK).
+# --------------------------------------------------------------------------
+_FLOW_OPEN_RE = re.compile(r"^:::\{(for|if|ifnot)(?:\s+(.*?))?\s*\}\s*$")
+_FLOW_QUICK_RE = re.compile(r"^:::\{(?:for|if|ifnot)[\s}]", re.M)
+_FLOW_FOR_RE = re.compile(r"^(\w+)\s+in\s+(.+?)(?:\s+missing=(\w+))?\s*$")
+_FLOW_MAX_ITER = 1000
+_FLOW_MAX_DEPTH = 8
+_FLOW_STATE = {"defines": {}, "base_dir": Path("."), "warn": True}
+
+
+_PIECE_KINDS = ("heading", "list", "table", "fence", "env", "paragraph")
+
+
+def _flow_piece_kind(ref):
+    """`파일#태그` 조각의 종류(첫 줄로 판정). 조각이 없으면 ''."""
+    name, tag = _split_include_tag(ref)
+    if tag is None:
+        return ""
+    target = _resolve_include_target(name, _FLOW_STATE["base_dir"])
+    if not target.is_file():
+        return ""
+    try:
+        _, body = _read_include_body(name, target)
+        piece = select_tag(body, tag, ref)
+    except IncludeError:
+        return ""
+    first = next((ln for ln in piece.split("\n") if ln.strip()), "")
+    if _heading_of(first) is not None:
+        return "heading"
+    if _FENCE_OPEN_RE.match(first):
+        return "fence"
+    if re.match(r"^:{3,}\s*\{", first):
+        return "env"
+    if first.lstrip().startswith("|"):
+        return "table"
+    if re.match(r"^\s*([-*+]|\d+[.)])\s", first):
+        return "list"
+    return "paragraph"
+
+
+def _flow_cond(expr, vals):
+    """`a=b`, `a=b|c`, `a!=b`, `a`(정의되어 있고 거짓이 아님), `&` 로 이은 곱."""
+    if not expr or not expr.strip():
+        raise IncludeError("`:::{if}` 에 조건이 없습니다. 예: `:::{if model=A}`")
+    for part in expr.split("&"):
+        part = part.strip()
+        pm = re.match(r"^(\S+#\S+)\s+is\s+(not\s+)?(\w+)$", part)
+        if pm:
+            if pm.group(3) not in _PIECE_KINDS:
+                raise IncludeError(f"`is {pm.group(3)}` 는 알 수 없는 종류입니다. "
+                                   f"{', '.join(_PIECE_KINDS)} 중 하나를 쓰십시오.")
+            ok = _flow_piece_kind(pm.group(1)) == pm.group(3)
+            if pm.group(2):
+                ok = not ok
+            if not ok:
+                return False
+            continue
+        m = re.match(r"^([\w.-]+)\s*(!=|=)\s*(.*)$", part)
+        if m:
+            key, op, want = m.group(1), m.group(2), m.group(3).strip()
+            have = str(vals.get(key, ""))
+            ok = have in [w.strip() for w in want.split("|")]
+            if op == "!=":
+                ok = not ok
+        else:
+            have = str(vals.get(part, "")).strip().lower()
+            ok = have not in ("", "0", "false", "no", "off")
+        if not ok:
+            return False
+    return True
+
+
+def _flow_values(spec, base_dir, where):
+    """for 의 값 목록: `1..5`, `A,B,C`, 또는 파일(그 파일의 표지 태그를 파일 순서대로)."""
+    spec = spec.strip()
+    m = re.match(r"^(-?\d+)\s*\.\.\s*(-?\d+)$", spec)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        return [str(k) for k in (range(a, b + 1) if a <= b else range(a, b - 1, -1))]
+    if "," in spec:
+        return [v.strip() for v in spec.split(",") if v.strip()]
+    name = _split_include_tag(spec)[0]
+    target = _resolve_include_target(name, base_dir)
+    if not target.is_file():
+        # 파일이 아니면 값 하나짜리 목록으로 본다
+        if re.search(r"\.\w{1,4}$", name):
+            raise IncludeError(f"{where}: 반복할 파일을 찾을 수 없습니다: {name}  (확인한 경로: {target})")
+        return [spec]
+    _, body = _read_include_body(name, target)
+    return [t[0] for t in list_tags_of(body) if t[1] == "표지" and t[0]]
+
+
+def _flow_tag_exists(name, tag, base_dir):
+    target = _resolve_include_target(name, base_dir)
+    if not target.is_file():
+        return True          # 파일 문제는 포함 단계가 오류로 알린다
+    try:
+        _, body = _read_include_body(name, target)
+        select_tag(body, tag, name)
+        return True
+    except IncludeError:
+        return False
+
+
+_FLOW_WHOLE_INC_RE = re.compile(r"^\s*\{\{(?!=)([^{}\n]+?)\}\}\s*$")
+
+
+def expand_flow(text, _vars=None, _depth=0, _label=""):
+    """`:::{for}` / `:::{if}` / `:::{ifnot}` 를 풀어 평범한 원고로 만든다."""
+    if _depth == 0 and not _FLOW_QUICK_RE.search(text):
+        return text
+    if _depth > _FLOW_MAX_DEPTH:
+        raise IncludeError(f"`:::{{for}}`/`:::{{if}}` 가 {_FLOW_MAX_DEPTH}겹을 넘었습니다{_label}.")
+    st = _FLOW_STATE
+    vals = dict(st["defines"])
+    vals.update(_vars or {})
+    lines = text.split("\n")
+    fenced = _fenced_line_set(lines)
+    out, i, n = [], 0, len(lines)
+    while i < n:
+        m = None if i in fenced else _FLOW_OPEN_RE.match(lines[i])
+        if not m:
+            out.append(lines[i])
+            i += 1
+            continue
+        kind, arg = m.group(1), (m.group(2) or "").strip()
+        close = _env_close_index(lines, i, fenced)
+        body = lines[i + 1:close]
+        i = close + 1
+        where = f"{_label}`:::{{{kind} {arg}}}`"
+        if kind in ("if", "ifnot"):
+            ok = _flow_cond(arg, vals)
+            if kind == "ifnot":
+                ok = not ok
+            if ok:
+                out.extend(expand_flow("\n".join(body), _vars, _depth + 1, _label).split("\n"))
+            continue
+        fm = _FLOW_FOR_RE.match(arg)
+        if not fm:
+            raise IncludeError(f"{where}: 형식은 `:::{{for 변수 in 값목록}}` 입니다. "
+                               f"값목록은 `1..5`, `A,B,C`, 또는 태그를 가진 파일 이름입니다.")
+        var, spec, miss = fm.group(1), fm.group(2), (fm.group(3) or "warn")
+        if miss not in ("warn", "error", "skip"):
+            raise IncludeError(f"{where}: missing= 은 warn, error, skip 중 하나입니다.")
+        items = _flow_values(spec, st["base_dir"], where)
+        if len(items) > _FLOW_MAX_ITER:
+            raise IncludeError(f"{where}: 반복이 {_FLOW_MAX_ITER}번을 넘습니다({len(items)}).")
+        pieces = []
+        sub_var = re.compile(r"\{\{=\s*" + re.escape(var) + r"\s*\}\}")
+        sub_tag = re.compile(r"#=\s*" + re.escape(var) + r"(?=\s*\}\}|\s+is\s)")
+        for val in items:
+            seg = sub_tag.sub(lambda _m: "#" + val, "\n".join(body))
+            seg = sub_var.sub(lambda _m: val, seg)
+            lab = f"{_label}반복 {var}={val} 안: "
+            seg = expand_flow(seg, {**(_vars or {}), var: val}, _depth + 1, lab)
+            kept = []
+            for ln in seg.split("\n"):
+                wm = _FLOW_WHOLE_INC_RE.match(ln)
+                if wm:
+                    nm, tg = _split_include_tag(wm.group(1).strip())
+                    if tg is not None and not _flow_tag_exists(nm, tg, st["base_dir"]):
+                        if miss == "error":
+                            raise IncludeError(f"{lab}{{{{{nm}#{tg}}}}} 의 태그 '{tg}' 이(가) 없습니다.")
+                        if miss == "warn":
+                            print(f"경고: {lab}{nm} 에 태그 '{tg}' 이(가) 없어 건너뜁니다.", file=sys.stderr)
+                        continue
+                kept.append(ln)
+            pieces.append("\n".join(kept).strip("\n"))
+        # 본문이 목록·표 줄 하나뿐이면 반복 결과를 한 목록·표로 잇는다. 그 밖에는 빈 줄로 가른다.
+        one = [b for b in body if b.strip()]
+        tight = len(one) == 1 and re.match(r"^\s*([-*+]|\d+[.)]|\|)\s", one[0] + " ") is not None
+        out.extend(("\n" if tight else "\n\n").join(p for p in pieces if p.strip()).split("\n"))
+    return "\n".join(out)
+
+
+def prepare_flow(meta, cfg, base_dir, cli_defines=None):
+    """변환 직전에 한 번 부른다: define: 과 --define 을 변수 표에 넣고, 포함된 파일에도
+    `for`/`if` 가 적용되도록 훅을 건다."""
+    global _FLOW_HOOK
+    defs = {}
+    md = (meta or {}).get("define")
+    if isinstance(md, dict):
+        for k, v in md.items():
+            defs[str(k)] = ("true" if v is True else "false" if v is False else str(v))
+    for kv in (cli_defines or []):
+        k, _, v = kv.partition("=")
+        if not k.strip():
+            raise IncludeError(f"--define 은 이름=값 꼴이어야 합니다: {kv}")
+        defs[k.strip()] = v.strip()
+    _FLOW_STATE["defines"] = defs
+    _FLOW_STATE["base_dir"] = Path(base_dir)
+    cfg.setdefault("_ext_vars", {}).update(defs)
+    _FLOW_HOOK = lambda t: expand_flow(t)
+
+
+def _serial_next(lines):
+    mx = 0
+    for ln in lines:
+        m = _TAG_MARK_RE.match(ln)
+        if m and not m.group(1):
+            mm = re.fullmatch(r"t(\d+)", m.group(2))
+            if mm:
+                mx = max(mx, int(mm.group(1)))
+    return mx + 1
+
+
+def autotag_text(text, all_blocks=False, headings=True):
+    """빈 표지 `<!-- # -->` 에 일련번호를 채운다(all_blocks 이면 표지 없는 블록 모두에 표지를 단다).
+    (새 글, [(줄, 이름)]) 을 돌려준다. 이미 있는 이름은 바꾸지 않는다."""
+    lines = text.split("\n")
+    fm_end = 0
+    if lines and lines[0].strip() == "---":
+        for k in range(1, len(lines)):
+            if lines[k].strip() == "---":
+                fm_end = k + 1
+                break
+    fenced = _fenced_line_set(lines)
+    nxt = _serial_next(lines)
+    made = []
+
+    def _new():
+        nonlocal nxt
+        name = f"t{nxt:03d}"
+        nxt += 1
+        return name
+    out, i, n = [], 0, len(lines)
+    tagged_next = False
+    while i < n:
+        ln = lines[i]
+        if i < fm_end or (i in fenced and not all_blocks):
+            out.append(ln)
+            i += 1
+            continue
+        mk = _TAG_MARK_RE.match(ln) if i not in fenced else None
+        if mk:
+            if not mk.group(1) and not mk.group(2):
+                name = _new()
+                ln = re.sub(r"#\s*(?=-->)", f"#{name} ", ln, count=1)
+                made.append((i + 1, name))
+            if not mk.group(1):
+                tagged_next = True
+            out.append(ln)
+            i += 1
+            continue
+        if not all_blocks:
+            out.append(ln)
+            i += 1
+            continue
+        if not ln.strip():
+            out.append(ln)
+            i += 1
+            continue
+        end = _block_end(lines, i, fenced)
+        if _heading_of(ln) is not None:
+            # 제목은 그 줄만 태그한다(절 안의 블록은 따로 본다). headings=False 면 건너뛴다
+            if headings and not tagged_next:
+                name = _new()
+                out.append(f"<!-- #{name} -->")
+                made.append((i + 1, name))
+            tagged_next = False
+            out.append(ln)
+            i += 1
+            continue
+        skip = bool(re.match(r"^\s*(<!--.*-->|\{\{[^{}]+\}\})\s*$", ln))
+        if not tagged_next and not skip:
+            name = _new()
+            out.append(f"<!-- #{name} -->")
+            made.append((i + 1, name))
+        tagged_next = False
+        out.extend(lines[i:end])
+        i = end
+    return "\n".join(out), made
+
+
 def _resolve_include_target(raw_name: str, base_dir: Path) -> Path:
+    raw_name = _split_include_tag(raw_name)[0]
     p = Path(raw_name)
     return p if p.is_absolute() else (base_dir / p)
+
+
+_FLOW_HOOK = None      # 포함된 파일의 본문에도 `:::{for}`·`:::{if}` 를 적용한다(prepare_flow 가 둔다)
 
 
 def _read_include_body(raw_name: str, target: Path):
@@ -1827,6 +2293,15 @@ def _read_include_body(raw_name: str, target: Path):
     except SourceError as e:
         raise IncludeError(str(e))
     _, inc_body_raw = split_frontmatter(inc_text)
+    tag = _split_include_tag(raw_name)[1]
+    if tag is not None:
+        # 일부만 가져온다 — front matter 와 앞쪽 줄 수를 알 수 없으므로 줄 추적은 조각의 첫 줄을 0으로 본다
+        inc_body_raw = select_tag(inc_body_raw, tag, raw_name)
+        inc_text = inc_body_raw
+    if _FLOW_HOOK is not None:
+        hooked = _FLOW_HOOK(inc_body_raw)
+        if hooked != inc_body_raw:
+            inc_body_raw = inc_text = hooked
     return inc_text, inc_body_raw
 
 
@@ -7625,6 +8100,10 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
         for st, blk in blks:
             if st in fenced:
                 continue
+            while blk and _TAG_MARK_RE.match(blk[0]):
+                blk, st = blk[1:], st + 1       # 태그 표지 줄은 블록의 일부가 아니다
+            if not blk:
+                continue
             if ENV_OPEN_RE.match(blk[0]) or FRAME_OPEN_RE.match(blk[0]):
                 is_closed = ENV_CLOSE_RE.match(blk[-1]) or FRAME_CLOSE_RE.match(blk[-1])
                 inner_lines = blk[1:-1] if is_closed and len(blk) > 1 else blk[1:]
@@ -7820,6 +8299,7 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
             if _in_spans(_cstarts[i] + m.start(), _cspans):
                 continue            # 주석 안의 {{...}} 는 포함 지시자가 아니다
             name = m.group(1).strip()
+            name, _inc_tag = _split_include_tag(name)
             try:
                 batch_names = _expand_transclusion_range(name, base)
             except IncludeError as e:
@@ -7866,6 +8346,29 @@ def lint_source(text, path=None, base_dir=None, known_defs=None):
             target = Path(name) if Path(name).is_absolute() else base / name
             if not target.is_file():
                 add(i + 1 + offset, "오류", f"포함 파일이 없습니다: {target}")
+            elif _inc_tag is not None and not _inc_tag.startswith("="):
+                try:
+                    _, _tb = split_frontmatter(read_source_text(target))
+                    select_tag(_tb, _inc_tag, f"{name}#{_inc_tag}")
+                except (IncludeError, SourceError) as e:
+                    add(i + 1 + offset, "오류", str(e).split("\n")[0])
+
+    # ── 6b. 태그 표지: 중복 이름, 닫히지 않은 구간, 이름 없는 표지 ────────
+    _tev = _tag_events(lines, fenced)
+    _open_names = {}
+    for _ln, _close, _nm in _tev:
+        if not _nm:
+            add(_ln + 1 + offset, "경고", "이름 없는 태그 표지 `<!-- # -->` 입니다. "
+                "`--autotag` 로 일련번호를 채우거나 이름을 적으십시오.")
+        elif _close:
+            if _nm not in _open_names:
+                add(_ln + 1 + offset, "경고", f"여는 표지가 없는 닫는 표지 `<!-- /#{_nm} -->` 입니다.")
+        else:
+            if _nm in _open_names:
+                add(_ln + 1 + offset, "경고", f"태그 '{_nm}' 이(가) 같은 파일에 두 번 있습니다 "
+                    f"(먼저 나온 {_open_names[_nm] + 1 + offset}행의 것만 쓰입니다).")
+            else:
+                _open_names[_nm] = _ln
 
     # ── 7. (0.31.4 에서 없앰) 헤딩 앞뒤 빈 줄 ──────────────────────
     # 변환기가 제목 줄을 앞뒤 빈 줄 없이도 독립 블록으로 읽게 되어 점검할 것이 없다.
@@ -7958,7 +8461,7 @@ def _lint_targets(root):
         for m in INCLUDE_RE.finditer(_mask_inline_code_multiline(body)):
             if _in_spans(m.start(), _bspans):
                 continue            # 주석 안의 {{...}} 는 포함 지시자가 아니다
-            name = m.group(1).strip()
+            name = _split_include_tag(m.group(1).strip())[0]
             try:
                 batch_names = _expand_transclusion_range(name, root.parent)
             except IncludeError:
@@ -9333,6 +9836,8 @@ def convert(source_text, cfg, include_base=None, meta=None, body_only=False, sou
     _rtl_setup(cfg, meta)
     bibliography_check_files(meta, base_dir)
 
+    prepare_flow(meta, cfg, base_dir, cfg.get("_cli_defines"))
+    body = expand_flow(body)
     body = resolve_includes(body, base_dir, pr, self_path=source_path)
     cfg["_external_base"] = base_dir
     body = expand_external(body, cfg, base_dir)
@@ -9455,6 +9960,8 @@ def generate_syncinfo(source_text, cfg, include_base=None, meta=None, source_pat
     pr = Protector()
     _rtl_setup(cfg, meta)
 
+    prepare_flow(meta, cfg, base_dir, cfg.get("_cli_defines"))
+    body = expand_flow(body)
     body, file_origin = resolve_includes_tracked(body, base_dir, top_path, pr)
 
     toplevel = meta.get("toplevel")
@@ -9964,6 +10471,41 @@ class _PrefixedStream:
         return self._stream.fileno()
 
 
+def run_tag_tools(args):
+    """--list-tags / --autotag / --autotag-dry."""
+    path = Path(args.input)
+    try:
+        text = read_source_text(path)
+    except SourceError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return 1
+    if args.list_tags:
+        _, body = split_frontmatter(text)
+        off = text[:len(text) - len(body)].count("\n")
+        rows = list_tags_of(body)
+        if not rows:
+            print("태그가 없습니다. `<!-- #이름 -->` 을 블록 앞에 두거나 --autotag 를 쓰십시오.")
+            return 0
+        for name, kind, ln, prev in sorted(rows, key=lambda r: r[2]):
+            print(f"{ln + 1 + off:>5}행  {kind}  #{name}  {prev}")
+        return 0
+    mode = args.autotag or "fill"
+    new, made = autotag_text(text, all_blocks=(mode in ("all", "blocks")), headings=(mode == "all"))
+    if not made:
+        print("달 태그가 없습니다." if mode != "fill" else "채울 빈 표지(<!-- # -->)가 없습니다.")
+        return 0
+    for ln, name in made:
+        print(f"{ln:>5}행  #{name}")
+    if args.autotag_dry:
+        print(f"(미리보기) 태그 {len(made)}개 — 파일은 바꾸지 않았습니다.")
+        return 0
+    bak = path.with_name(path.name + ".bak")
+    shutil.copyfile(path, bak)
+    path.write_text(new, encoding="utf-8", newline="")
+    print(f"태그 {len(made)}개를 달았습니다. 원본은 {bak.name} 에 남겼습니다.")
+    return 0
+
+
 def main():
     # 총 경과시간은 "모든 것이 실제로 성공했을 때, 그 때에만" 맨 마지막에
     # 보여준다(main() 끝부분의 두 성공 지점 참고). 실패하거나 --lint 같은
@@ -10017,6 +10559,17 @@ def main():
                     help="실행 파일/스크립트 또는 주어진 리소스 경로를 찾아 보여줌")
     ap.add_argument("--guide", nargs="?", const="ndhmd4tex_dialect_guide.pdf", default=None, metavar="파일",
                     help="가이드 문서 읽기. 기본값은 ndhmd4tex_dialect_guide.pdf")
+    ap.add_argument("--define", action="append", default=[], metavar="이름=값",
+                    help="`:::{if 이름=값}` 조건과 {{=이름}} 에 쓰는 값. 여러 번 줄 수 있고 "
+                         "front matter 의 define: 보다 우선")
+    ap.add_argument("--list-tags", action="store_true",
+                    help="입력 파일의 태그(<!-- #이름 --> 와 제목) 목록을 보여준다")
+    ap.add_argument("--autotag", nargs="?", const="fill", choices=("fill", "all", "blocks"), metavar="fill|all|blocks",
+                    help="입력 파일에 태그 표지를 단다. fill(기본)은 빈 표지 <!-- # --> 에 일련번호를 "
+                         "채우고, all 은 표지 없는 모든 블록(제목 줄 포함)에, blocks 는 제목을 뺀 "
+                         "블록에 단다. 원본은 .bak 으로 남긴다")
+    ap.add_argument("--autotag-dry", action="store_true",
+                    help="--autotag 가 무엇을 할지 보여주기만 하고 파일은 건드리지 않는다")
     ap.add_argument("--lint", action="store_true",
                     help="자주 저지르는 문법 오류 체크")
     ap.add_argument("--external", action="store_true",
@@ -10154,6 +10707,11 @@ def main():
 
     if args.init_setup:
         sys.exit(init_default_setup())
+
+    if args.list_tags or args.autotag or args.autotag_dry:
+        if not args.input:
+            ap.error("대상 .md 파일이 필요합니다")
+        sys.exit(run_tag_tools(args))
 
     if args.lint:
         if not args.input:
@@ -10356,6 +10914,7 @@ def main():
             sys.exit(1)
 
     cfg["_external_enabled"] = bool(args.external)
+    cfg["_cli_defines"] = list(args.define or [])
     try:
         sync_entries = None
         if body_only:

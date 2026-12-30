@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.16.0"
+__version__ = "0.17.0"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -3238,6 +3238,8 @@ def convert(body, cfg, meta, base_dir, opts, source_path=None):
     """front matter 를 뗀 본문(body)을 HTML 조각으로 바꾼다. (html, ctx) 를 돌려준다."""
     cfg = dict(cfg)
     ctx = Ctx(cfg, meta, base_dir, opts)
+    nd.prepare_flow(meta, cfg, ctx.base_dir, list(getattr(opts, "define", None) or []))
+    body = nd.expand_flow(body)
     body = nd.resolve_includes(body, ctx.base_dir, _RawCatch(ctx), self_path=source_path)
     # ```external 블록: ndhmd4tex 과 같은 캐시(_external/)를 쓴다. PDF 결과는 옆에 PNG 를
     # 만들어 두고, 그림 경로 해석(_img_src)이 그 PNG 를 고른다.
@@ -3471,6 +3473,8 @@ def main(argv=None):
                     help="모르는 LaTeX 매크로: span(기본, <span class=tex-이름>), literal(글자 그대로), drop. "
                          "--pdf 에서는 기본 literal")
     ap.add_argument("--keep-raw", action="store_true", help="raw LaTeX 블록을 <pre class=\"rawtex\"> 로 남긴다")
+    ap.add_argument("--define", action="append", default=[], metavar="이름=값",
+                    help="`:::{if 이름=값}` 조건과 {{=이름}} 에 쓰는 값 (여러 번 가능)")
     ap.add_argument("--external", action="store_true",
                     help="```external 블록의 외부 도구 실행을 허용한다 (mapping 에 등록한 도구만)")
     ap.add_argument("--bbl", metavar="FILE",
