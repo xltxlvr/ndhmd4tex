@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.38.1"
+__version__ = "0.38.3"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -1764,7 +1764,7 @@ def _comment_spans(text):
                 in_fence = False
             masked.append(" " * len(line))
             continue
-        open_m = _FENCE_OPEN_RE.match(line)
+        open_m = _FENCE_OPEN_ANY_RE.match(line)
         if open_m:
             in_fence, flen = True, len(open_m.group(1))
             masked.append(" " * len(line))
@@ -1839,7 +1839,7 @@ def _fenced_line_set(lines):
             if m and len(m.group(1)) >= flen:
                 in_fence = False
             continue
-        m = _FENCE_OPEN_RE.match(ln)
+        m = _FENCE_OPEN_ANY_RE.match(ln)
         if m:
             in_fence, flen = True, len(m.group(1))
             fenced.add(i)
@@ -2023,7 +2023,7 @@ def _flow_piece_kind(ref):
     first = next((ln for ln in piece.split("\n") if ln.strip()), "")
     if _heading_of(first) is not None:
         return "heading"
-    if _FENCE_OPEN_RE.match(first):
+    if _FENCE_OPEN_ANY_RE.match(first):
         return "fence"
     if re.match(r"^:{3,}\s*\{", first):
         return "env"
@@ -2617,7 +2617,7 @@ def resolve_includes(text, base_dir: Path, pr=None, self_path=None, _chain=None,
             i += 1
             continue
 
-        open_m = _FENCE_OPEN_RE.match(line)
+        open_m = _FENCE_OPEN_ANY_RE.match(line)
         if open_m:
             in_fence = True
             fence_len = len(open_m.group(1))
@@ -2785,7 +2785,7 @@ def resolve_includes_tracked(text, base_dir: Path, self_path, pr=None, _chain=No
             i += 1
             continue
 
-        open_m = _FENCE_OPEN_RE.match(line)
+        open_m = _FENCE_OPEN_ANY_RE.match(line)
         if open_m:
             in_fence = True
             fence_len = len(open_m.group(1))
@@ -2928,6 +2928,10 @@ LINECOMMENT_RE = re.compile(r"^//.*\n?", re.MULTILINE)
 _FENCE_OPEN_RE = re.compile(
     r"^ {0,3}(`{3,})[ \t]*(\{=[a-zA-Z][a-zA-Z0-9_+-]*\}|[a-zA-Z0-9_-]*)[ \t]*$")
 _FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,})[ \t]*$")
+# 정보 문자열에 옵션이 붙은 여는 펜스(```external tool=x,... 처럼 공백·`=`·`,` 가 들어간 것)도 펜스로 본다.
+# _FENCE_OPEN_RE 만 쓰면 이런 펜스를 못 알아보고 닫는 ``` 를 여는 펜스로 착각해, 그 뒤의 {{포함}} 이
+# 모두 "코드 안"으로 취급되어 풀리지 않았다. 포함·주석·흐름 제어처럼 펜스 안팎만 가르면 되는 곳이 쓴다.
+_FENCE_OPEN_ANY_RE = re.compile(r"^ {0,3}(`{3,})[ \t]*([^`]*)$")
 
 
 def _render_code_block(lang, body, cfg):
@@ -2944,6 +2948,25 @@ def _render_code_block(lang, body, cfg):
     else:
         tmpl = cfg.get("codeblock_template", "\\begin{minted}{%(lang)s}\n%(body)s\n\\end{minted}")
         return tmpl % {"lang": lang, "body": body}
+
+
+def fence_lang(info):
+    """펜스 정보 문자열에서 언어 이름만 뽑는다(나머지 옵션은 아직 쓰지 않고 버린다).
+    `python title="a.py"` → python, `{.python .numberLines}` → python, `{r, echo=FALSE}` → r,
+    `{=latex}` 는 그대로, `c++` · `c#` 도 그대로."""
+    info = (info or "").strip()
+    if not info:
+        return ""
+    if re.fullmatch(r"\{=[a-zA-Z][a-zA-Z0-9_+-]*\}", info.split()[0]):
+        return info.split()[0]
+    if info.startswith("{"):
+        inner = info[1:info.rfind("}")] if "}" in info else info[1:]
+        toks = [t for t in re.split(r"[\s,]+", inner) if t]
+        for t in toks:
+            if t.startswith("."):
+                return t[1:]
+        return toks[0].lstrip(".") if toks and "=" not in toks[0] else ""
+    return re.split(r"[\s,]+", info, 1)[0]
 
 
 def extract_code_fences(text, cfg, pr: Protector, sync_events=None):
@@ -2969,7 +2992,7 @@ def extract_code_fences(text, cfg, pr: Protector, sync_events=None):
     out = []
     i, n = 0, len(lines)
     while i < n:
-        m = _FENCE_OPEN_RE.match(lines[i])
+        m = _FENCE_OPEN_ANY_RE.match(lines[i])
         if not m:
             out.append(lines[i])
             i += 1
@@ -2977,7 +3000,7 @@ def extract_code_fences(text, cfg, pr: Protector, sync_events=None):
 
         fence_start = i
         fence_len = len(m.group(1))
-        lang = m.group(2)
+        lang = fence_lang(m.group(2))
         body_lines = []
         i += 1
         while i < n:

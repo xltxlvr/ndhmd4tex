@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.25"
+__version__ = "0.1.26"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1084,13 +1084,16 @@ def code_block(lang, body, ctx):
 
 def protect_blocks(text, ctx):
     lines, out, i = text.split("\n"), [], 0
+    # ndhmd4tex 0.38.3: 정보 문자열에 옵션이 붙은 펜스(```python title="a.py", ```{.r}) 도 펜스로 보고 언어만 뽑는다
+    open_re = getattr(nd, "_FENCE_OPEN_ANY_RE", nd._FENCE_OPEN_RE)
+    lang_of = getattr(nd, "fence_lang", lambda info: info)
     while i < len(lines):
-        m = nd._FENCE_OPEN_RE.match(lines[i])
+        m = open_re.match(lines[i])
         if not m:
             out.append(lines[i])
             i += 1
             continue
-        n, lang, body = len(m.group(1)), m.group(2), []
+        n, lang, body = len(m.group(1)), lang_of(m.group(2)), []
         i += 1
         while i < len(lines):
             c = nd._FENCE_CLOSE_RE.match(lines[i])

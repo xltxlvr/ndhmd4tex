@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.17.0"
+__version__ = "0.17.1"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -1732,12 +1732,12 @@ def extract_fences(text, ctx, pr):
     out = []
     i, n = 0, len(lines)
     while i < n:
-        m = nd._FENCE_OPEN_RE.match(lines[i])
+        m = nd._FENCE_OPEN_ANY_RE.match(lines[i])
         if not m:
             out.append(lines[i])
             i += 1
             continue
-        flen, lang, body = len(m.group(1)), m.group(2), []
+        flen, lang, body = len(m.group(1)), nd.fence_lang(m.group(2)), []
         ind = len(lines[i]) - len(lines[i].lstrip(" "))     # 펜스의 들여쓰기만큼 내용도 당긴다
         i += 1
         while i < n:

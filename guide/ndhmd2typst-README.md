@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.25 (시제품)
+# ndhmd2typst 0.1.26 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
