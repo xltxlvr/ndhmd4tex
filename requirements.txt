@@ -5,3 +5,5 @@ Pillow
 playwright
 # ndhmd2typst
 typst
+# xlsx
+openpyxl
