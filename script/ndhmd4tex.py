@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.38.5"
+__version__ = "0.39.0"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -1998,7 +1998,9 @@ def select_tag(body, tag, raw_name=""):
 # --------------------------------------------------------------------------
 _FLOW_OPEN_RE = re.compile(r"^:::\{(for|if|ifnot)(?:\s+(.*?))?\s*\}\s*$")
 _FLOW_QUICK_RE = re.compile(r"^:::\{(?:for|if|ifnot)[\s}]", re.M)
-_FLOW_FOR_RE = re.compile(r"^(\w+)\s+in\s+(.+?)(?:\s+missing=(\w+))?\s*$")
+_FLOW_FOR_RE = re.compile(r"^(\w+)\s+in\s+(.+?)\s*$")
+_FLOW_MISSING_RE = re.compile(r"\s+missing=(\w+)\s*$")
+_FLOW_WHERE_RE = re.compile(r"^(.*?)\s+where\s+(.+)$")
 _FLOW_MAX_ITER = 1000
 _FLOW_MAX_DEPTH = 8
 _FLOW_STATE = {"defines": {}, "base_dir": Path("."), "warn": True}
@@ -2051,7 +2053,7 @@ def _flow_cond(expr, vals):
             if not ok:
                 return False
             continue
-        m = re.match(r"^([\w.-]+)\s*(!=|=)\s*(.*)$", part)
+        m = re.match(r"^([\w.#-]+)\s*(!=|=)\s*(.*)$", part)
         if m:
             key, op, want = m.group(1), m.group(2), m.group(3).strip()
             have = str(vals.get(key, ""))
@@ -2064,6 +2066,94 @@ def _flow_cond(expr, vals):
         if not ok:
             return False
     return True
+
+
+def _table_cell(v):
+    """표 칸 값을 글로: 빈 칸은 '', 정수꼴 실수는 정수로, 날짜는 ISO 로."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v == int(v) and abs(v) < 1e15:
+        return str(int(v))
+    import datetime as _dt
+    if isinstance(v, _dt.datetime):
+        return v.date().isoformat() if v.time() == _dt.time(0) else v.isoformat(sep=" ")
+    if isinstance(v, _dt.date):
+        return v.isoformat()
+    return str(v).strip()
+
+
+def _flow_table_rows(spec, base_dir, where):
+    """`명단.csv` · `명단.tsv` · `명단.xlsx` · `명단.xlsx!시트` 의 행을 [ {머리글: 값} ] 로 읽는다.
+    표 파일이 아니면 None."""
+    name, sheet = spec, None
+    if "!" in spec:
+        name, _, sheet = spec.partition("!")
+        name, sheet = name.strip(), sheet.strip()
+    ext = Path(name).suffix.lower()
+    if ext not in (".csv", ".tsv", ".xlsx", ".xlsm"):
+        return None
+    path = Path(name) if Path(name).is_absolute() else Path(base_dir) / name
+    if not path.is_file():
+        raise IncludeError(f"{where}: 표 파일을 찾을 수 없습니다: {name}  (확인한 경로: {path})")
+    if ext in (".csv", ".tsv"):
+        import csv as _csv
+        raw = path.read_bytes()
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp949")          # 한국어 엑셀이 내보낸 CSV
+        first = text.split("\n", 1)[0]
+        delim = "\t" if ext == ".tsv" else max((",", ";", "\t"), key=first.count)
+        table = list(_csv.reader(text.splitlines(), delimiter=delim))
+    else:
+        try:
+            import openpyxl
+        except ImportError:
+            raise IncludeError(f"{where}: xlsx 를 읽으려면 openpyxl 이 필요합니다 (pip install openpyxl).")
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        if sheet:
+            if sheet not in wb.sheetnames:
+                raise IncludeError(f"{where}: 시트 '{sheet}' 이(가) 없습니다. 있는 시트: {', '.join(wb.sheetnames)}")
+            ws = wb[sheet]
+        else:
+            ws = wb[wb.sheetnames[0]]
+        table = [[_table_cell(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        wb.close()
+        # 수식 칸의 계산 결과가 저장돼 있지 않으면(라이브러리가 수식만 써 둔 파일) 값이 비어 나온다
+        try:
+            wf = openpyxl.load_workbook(path, read_only=True, data_only=False)
+            wsf = wf[sheet] if sheet else wf[wf.sheetnames[0]]
+            lost = sum(1 for r, row in enumerate(wsf.iter_rows(values_only=True))
+                       for c, v in enumerate(row)
+                       if isinstance(v, str) and v.startswith("=")
+                       and r < len(table) and c < len(table[r]) and table[r][c] == "")
+            wf.close()
+            if lost:
+                print(f"경고: {where}: 수식 칸 {lost}개의 계산 결과가 파일에 저장돼 있지 않아 비어 있습니다 "
+                      f"(엑셀에서 한 번 열어 저장하십시오).", file=sys.stderr)
+        except Exception:
+            pass
+    table = [[c.strip() for c in row] for row in table]
+    while table and not any(table[0]):
+        table.pop(0)
+    if not table:
+        raise IncludeError(f"{where}: {name} 에 머리글 행이 없습니다.")
+    heads = table[0]
+    seen = set()
+    for h in heads:
+        if not h:
+            print(f"경고: {where}: {name} 의 머리글에 빈 칸이 있어 그 열은 쓰지 않습니다.", file=sys.stderr)
+        elif h in seen:
+            print(f"경고: {where}: {name} 의 머리글 '{h}' 이(가) 겹칩니다. 뒤의 것이 앞의 것을 덮습니다.", file=sys.stderr)
+        seen.add(h)
+    rows = []
+    for r in table[1:]:
+        if not any(r):
+            continue
+        rows.append({h: (r[k] if k < len(r) else "") for k, h in enumerate(heads) if h})
+    return rows
 
 
 def _flow_values(spec, base_dir, where):
@@ -2131,24 +2221,60 @@ def expand_flow(text, _vars=None, _depth=0, _label=""):
             if ok:
                 out.extend(expand_flow("\n".join(body), _vars, _depth + 1, _label).split("\n"))
             continue
-        fm = _FLOW_FOR_RE.match(arg)
-        if not fm:
-            raise IncludeError(f"{where}: 형식은 `:::{{for 변수 in 값목록}}` 입니다. "
-                               f"값목록은 `1..5`, `A,B,C`, 또는 태그를 가진 파일 이름입니다.")
-        var, spec, miss = fm.group(1), fm.group(2), (fm.group(3) or "warn")
+        miss = "warn"
+        mm = _FLOW_MISSING_RE.search(arg)
+        if mm:
+            miss, arg = mm.group(1), arg[:mm.start()]
         if miss not in ("warn", "error", "skip"):
             raise IncludeError(f"{where}: missing= 은 warn, error, skip 중 하나입니다.")
-        items = _flow_values(spec, st["base_dir"], where)
+        fm = _FLOW_FOR_RE.match(arg)
+        if not fm:
+            raise IncludeError(f"{where}: 형식은 `:::{{for 변수 in 값목록}}` 입니다. 값목록은 `1..5`, `A,B,C`, "
+                               f"태그를 가진 파일 이름, 또는 표 파일(`.csv` `.xlsx`)입니다.")
+        var, spec = fm.group(1), fm.group(2)
+        wh = None
+        wm0 = _FLOW_WHERE_RE.match(spec)
+        if wm0:
+            spec, wh = wm0.group(1).strip(), wm0.group(2).strip()
+        rows = _flow_table_rows(spec, st["base_dir"], where)
+        if rows is not None:
+            fields = list(rows[0].keys()) if rows else []
+            items = []
+            for idx, row in enumerate(rows, 1):
+                if wh and not _flow_cond(wh, {**vals, **row, "#": str(idx)}):
+                    continue
+                items.append((str(idx), row))
+        else:
+            if wh:
+                raise IncludeError(f"{where}: where 는 표 파일(`.csv` `.xlsx`)을 반복할 때만 쓸 수 있습니다.")
+            items = [(v, None) for v in _flow_values(spec, st["base_dir"], where)]
+            fields = []
         if len(items) > _FLOW_MAX_ITER:
             raise IncludeError(f"{where}: 반복이 {_FLOW_MAX_ITER}번을 넘습니다({len(items)}).")
         pieces = []
         sub_var = re.compile(r"\{\{=\s*" + re.escape(var) + r"\s*\}\}")
-        sub_tag = re.compile(r"#=\s*" + re.escape(var) + r"(?=\s*\}\}|\s+is\s)")
-        for val in items:
-            seg = sub_tag.sub(lambda _m: "#" + val, "\n".join(body))
-            seg = sub_var.sub(lambda _m: val, seg)
+        sub_fld = re.compile(r"\{\{=\s*" + re.escape(var) + r"\.([^{}]+?)\s*\}\}")
+        sub_tag = re.compile(r"#=\s*" + re.escape(var) + r"(?:\.([^\s{}]+?))?(?=\s*\}\}|\s+is\s)")
+        for val, row in items:
+            def _fld(m, row=row, val=val):
+                key = m.group(1).strip()
+                if key == "#":
+                    return val
+                if row is None or key not in row:
+                    have = ", ".join(["#"] + fields) if row is not None else "(표 파일이 아님)"
+                    raise IncludeError(f"{_label}반복 {var}={val} 안: '{var}.{key}' 라는 열이 없습니다. 있는 열: {have}")
+                return row[key]
+            def _tg(m, row=row, val=val):
+                return "#" + (_fld(m) if m.group(1) else val)
+            seg = sub_tag.sub(_tg, "\n".join(body))
+            seg = sub_fld.sub(_fld, seg)
+            seg = sub_var.sub(lambda _m, val=val: val, seg)
+            ivars = {**(_vars or {}), var: val}
+            if row is not None:
+                ivars.update({f"{var}.{k}": v for k, v in row.items()})
+                ivars[f"{var}.#"] = val
             lab = f"{_label}반복 {var}={val} 안: "
-            seg = expand_flow(seg, {**(_vars or {}), var: val}, _depth + 1, lab)
+            seg = expand_flow(seg, ivars, _depth + 1, lab)
             kept = []
             for ln in seg.split("\n"):
                 wm = _FLOW_WHOLE_INC_RE.match(ln)

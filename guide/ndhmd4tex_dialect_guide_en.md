@@ -4645,6 +4645,7 @@ Write a repetition once, such as placing the same-numbered pieces of two files s
 ```
 
 - There are three kinds of values: a file name such as `a.md` gives that file's **marker tags** in file order, `1..5` gives numbers, and `A,B,C` is a comma-separated list.
+- **Table files (`.csv` `.tsv` `.xlsx`) can be the values too** (0.39.0): `:::{for r in guests.csv}`. The first row is the header and the body runs once per remaining row. Columns are called `{{=r.name}}` (`variable.header`), and `{{=r.#}}` is the row number (from 1, blank rows skipped). They work in conditions too: `:::{if r.type=VIP}`. `where` filters rows: `:::{for r in guests.csv where type=VIP}` (same syntax as `if`, using column names directly). For xlsx the first sheet is read and `guests.xlsx!Sheet2` picks a sheet (needs `openpyxl`; formula cells use the result Excel saved, and dates arrive as `2027-04-30`). CSV delimiters (comma, semicolon, tab) are detected, and the file is read as UTF-8 (BOM allowed) or else CP949. An unknown column is an error that lists the columns. Values are inserted as Markdown text, so a value such as `2. Alex` can be read as a list.
 - Use the variable as `{{=i}}` in text and as `#=i` in a tag position (`{{a.md#=i}}`).
 - The body is repeated for each value and joined with blank lines. If the body is a single list or table line, the results join into one list or table.
 - A tag that is missing from a file during the loop gives a warning and the line is skipped (when one side is shorter). `missing=error` stops instead, and `missing=skip` skips silently, e.g. `:::{for i in a.md missing=error}`.
@@ -4672,6 +4673,7 @@ This product is called {{=product}}.
 ```
 
 - A condition is `name=value`, `name=value1|value2`, `name!=value`, or a bare name (defined and not `false`, `0` or empty); joining with `&` requires all to hold.
+- **Comparisons** (0.39.1): `<` `<=` `>` `>=` can be chained: `:::{if 20<=sample.age<=30}`. Each side is a variable (`sample.age`, a loop variable, a `define:` value) or a literal. Numbers compare with numbers; a **label that starts with ASCII letters and ends in digits**, such as `t200`, compares by its number among labels with the same prefix (`:::{if para<t200}`, `t150<t200`); anything else (dates like `2027-04-30`) compares as text in dictionary order. Mixed kinds are an error, and an empty value makes the condition false. Join with other conditions using `&`.
 - Values come from `define:` in the front matter, and `--define name=value` on the command line overrides them. `ndhmd2html` works the same. The same values are available in text as `{{=name}}`.
 - A loop variable can be used in a condition: `:::{if m=A}` inside `:::{for m in A,B}`.
 - You can also ask what kind of piece it is: `:::{if a.md#=i is heading}` / `is not heading`. The kind is decided by the piece's first line: `heading`, `list`, `table`, `fence`, `env` or `paragraph`. For a bilingual text this lets headings print on one line without side columns while everything else goes into `paracol`.

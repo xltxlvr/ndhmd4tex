@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.28"
+__version__ = "0.1.29"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1501,6 +1501,9 @@ def convert(body, ctx, src):
     ctx.lang = detect_lang(ctx.meta, body)
     if hasattr(nd, "prepare_flow"):       # ndhmd4tex 0.38.0: `:::{for}` `:::{if}` 와 {{파일#태그}}
         nd.prepare_flow(ctx.meta, ctx.cfg, ctx.base_dir, list(getattr(ctx, "define", None) or []))
+        if not hasattr(nd, "_flow_table_rows") and re.search(
+                r"(?m)^:::\{for\s+\w+\s+in\s+[^}]*\.(?:csv|tsv|xlsx|xlsm)\b", body):
+            ctx.warn("표 파일(.csv .xlsx)을 도는 `:::{for}` 는 ndhmd4tex 0.39.0 이상이 있어야 풀립니다.")
         body = nd.expand_flow(body)
     elif re.search(r"(?m)^:::\{(?:for|if|ifnot)[\s}]", body):
         ctx.warn("`:::{for}`/`:::{if}` 는 ndhmd4tex 0.38.0 이상이 있어야 풀립니다.")

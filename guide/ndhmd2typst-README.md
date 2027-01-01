@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.28 (시제품)
+# ndhmd2typst 0.1.29 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -73,6 +73,8 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 ## 조건·반복·태그 포함 (0.1.25)
 
 ndhmd4tex 0.38.0 의 `:::{if 이름=값}`, `:::{ifnot …}`, `:::{for 변수 in 값목록}`, `{{파일#태그}}`(파일의 일부만 포함)를 ndhmd4tex·ndhmd2html 과 같은 규칙으로 푼다. 값은 front matter 의 `define:` 이나 `--define 이름=값` 으로 주고(여러 번 가능, 명령줄이 우선) `{{=이름}}` 으로도 쓴다. 태그 목록을 보거나 표지를 다는 `--list-tags` `--autotag` 는 ndhmd4tex 쪽 도구다. 옆의 ndhmd4tex 가 0.38.0 보다 옛 판이면 `:::{for}`/`:::{if}` 를 풀지 못하고 경고한다.
+
+표 파일 반복(ndhmd4tex 0.39.0 이상): `:::{for s in 명단.xlsx}`(`명단.xlsx!시트`, `.csv`, `.tsv` 도 된다)는 첫 행을 머리글로 삼아 행마다 본문을 되풀이하고, `{{=s.이름}}` 처럼 열 값을, `{{=s.#}}` 로 행 번호를 쓴다. `where 학년=1` 로 행을 거를 수 있고 반복 안에서 `:::{if s.학년=2}` 도 쓴다. 풀이는 ndhmd4tex 가 하므로 ndhmd2typst 가 따로 하는 일은 없다. xlsx 는 openpyxl 이 있어야 한다.
 
 ## external (0.1.24)
 
