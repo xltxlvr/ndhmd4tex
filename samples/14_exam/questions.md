@@ -14,7 +14,7 @@ $x=1, -5$일 때, 소수 13
 <!-- /#solution1 -->
 
 <!-- #problem2 -->
-$\int_0^1 (3x^2+2x)\,dx$의 값은?
+$\dint_0^1 (3x^2+2x)\,dx$의 값은?
 
 :::{selections}
 \item $1$
@@ -30,7 +30,7 @@ $\int_0^1 (3x^2+2x)\,dx$의 값은?
 <!-- /#answer2 -->
 
 <!-- #solution2 -->
-\[\int_0^1 (3x^2+2x)\,dx = \Big[ x^3+x^2 \Big]_0^1 = 2\]
+\[\dint_0^1 (3x^2+2x)\,dx = \Big[ x^3+x^2 \Big]_0^1 = 2\]
 <!-- /#solution2 -->
 
 <!-- #problem3 -->
