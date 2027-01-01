@@ -2499,7 +2499,7 @@ external:
 | `web`, `web_output` | none | Command that makes the image (PNG) for `ndhmd2html`, and its result file |
 | `vars` | `false` | `true` lets a block hand values out (see "Passing values" below) |
 | `prelude` | none | File(s) prepended to every block of this tool. Editing it re-runs the blocks |
-| `deps` | none | Files the blocks import. Editing them re-runs the blocks |
+| `deps` | none | Files the blocks import (binary files such as xlsx or images are fine). Editing them re-runs the blocks |
 | `lang` | from `ext` | Language name used when `echo=true` shows the code |
 
 Placeholders available in commands: `%(src)s` (the file holding the block
@@ -3818,6 +3818,7 @@ environment like adjustwidth that takes unnamed (positional) arguments.
   literally `\begin{%(name)s}%(raw)s`, so this works with no
   `mapping.yaml` registration at all — see the example below). Environments
   that don't use `raw` are completely unaffected.
+- **`name` is reserved too.** `%(name)s` in a template is always the environment name (e.g. `card`); giving `:::{card name="Alex"}` as an attribute does not put that value in. When the warning appears, use another name such as `child` or `who`.
 - If a `raw` value needs to contain a space (e.g. `\hspace{1cm} {1cm}`),
   quote it: `raw="\hspace{1cm} {1cm}"` — an unquoted value is only read up
   to the first space.

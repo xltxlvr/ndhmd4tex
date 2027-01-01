@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.38.3"
+__version__ = "0.38.5"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -3415,7 +3415,7 @@ def run_external(body, opts, cfg, base_dir, web=False):
         result = ov
     base_dir = Path(base_dir).resolve()
 
-    def _read_files(key):
+    def _read_files(key, binary=False):
         names = conf.get(key) or []
         if isinstance(names, str):
             names = [names]
@@ -3424,10 +3424,12 @@ def run_external(body, opts, cfg, base_dir, web=False):
             fp = (base_dir / str(nm)).resolve()
             if not fp.is_file():
                 raise ExternalError(f"{what}: {key} 파일 '{nm}' 이(가) 없습니다 ({fp}).")
-            parts.append(fp.read_text(encoding="utf-8"))
+            # deps 는 해시에만 들어가므로 이진 파일(xlsx·이미지 등)도 바이트로 읽는다. prelude 는 글이다.
+            parts.append(hashlib.sha1(fp.read_bytes()).hexdigest() if binary
+                         else fp.read_text(encoding="utf-8"))
         return parts
     prelude_parts = _read_files("prelude")      # 블록 앞에 붙는다
-    dep_parts = _read_files("deps")             # 해시에만 들어간다(블록이 불러 쓰는 파일)
+    dep_parts = _read_files("deps", binary=True)           # 해시에만 들어간다(블록이 불러 쓰는 파일)
     prelude_text = "\n".join(p.rstrip("\n") for p in prelude_parts)
     use_vars = str(conf.get("vars", "")).strip().lower() in ("1", "true", "yes", "on")
 
@@ -6836,6 +6838,9 @@ def render_environment(lines, cfg, pr):
     return out
 
 
+_NAME_ATTR_WARNED = set()
+
+
 def _render_environment(lines, cfg, pr):
     open_m = ENV_OPEN_RE.match(lines[0])
     name, attr_str = open_m.group(1), open_m.group(2)
@@ -6904,6 +6909,13 @@ def _render_environment(lines, cfg, pr):
     # (Python %-format은 템플릿이 참조하지 않는 여분의 dict 키를 그냥
     # 무시하므로).
     fmt_ctx.setdefault("raw", "")
+    if "name" in attrs and name not in _NAME_ATTR_WARNED:
+        _NAME_ATTR_WARNED.add(name)     # 반복 안에서 같은 경고가 되풀이되지 않게 환경마다 한 번만
+        # name 은 환경 이름 자리(%(name)s)로 예약되어 있다. 속성으로 주면 조용히 환경 이름으로 덮여
+        # 템플릿에 작성자가 준 값이 들어가지 않으므로, 다른 속성 이름을 쓰도록 알려 준다.
+        print(f"경고: 환경 '{name}' 의 속성 name={attrs['name']!r} 은(는) 쓸 수 없습니다. name 은 환경 이름"
+              f"(%(name)s = {name})으로 예약되어 있어 값이 버려집니다. 다른 이름(예: child, who)으로 바꾸십시오.",
+              file=sys.stderr)
     fmt_ctx["name"] = name
 
     # lines: keep 이면 블록 파서를 태우지 않고 원문의 행 구조를 그대로 넘긴다.

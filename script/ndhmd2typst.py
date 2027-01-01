@@ -11,13 +11,14 @@ ndhmd2html.py 와 같은 구조다. 원고 해석(front matter, setup, {{포함}
 """
 import argparse
 import datetime
+import hashlib
 import os
 import re
 import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.26"
+__version__ = "0.1.28"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -1045,7 +1046,18 @@ def environment(lines, ctx):
             for i, x in enumerate(rows))
     else:
         body = blocks(inner, ctx)
-    args = "(title: [%s])" % para(title, ctx) if title else ""
+    named = ["title: [%s]" % para(title, ctx)] if title else []
+    extras = dict(attrs)
+    if name in _BUILTIN_ENVS and fn == "env-" + name and not _lib_takes_extra(ctx):
+        if any(k not in _ENV_SKIP_ATTRS and k != "title" for k in extras):
+            ctx.warn("작업 폴더의 ndhmd.typ 가 옛 판이라 :::{%s} 의 그 밖의 속성은 넘기지 않습니다 "
+                     "(ndhmd.typ 를 지우고 다시 변환하면 새 판이 놓입니다)." % name)
+        extras = {}
+    for key, val in extras.items():         # author=, price= 같은 그 밖의 속성도 이름 붙은 인자(문자열)로 넘긴다
+        if key in _ENV_SKIP_ATTRS or key == "title" or not re.fullmatch(_IDENT, key):
+            continue
+        named.append("%s: %s" % (key, _typst_str(val)))
+    args = "(%s)" % ", ".join(named) if named else ""
     return "#%s%s[\n%s\n]%s" % (fn, args, body, tail)
 
 
@@ -1059,6 +1071,56 @@ def description_env(inner, ctx):
         return blocks(inner, ctx)
     parts = ["terms.item([%s], [\n%s\n])" % (para(term, ctx), blocks(body, ctx)) for term, body in items]
     return "#terms(\n  %s,\n)" % ",\n  ".join(parts)
+
+
+# 조판 전용이거나 변환기가 직접 쓰는 속성: 사용자 함수에 넘기지 않는다(ndhmd2html 의 _ENV_SKIP_ATTRS 와 같은 뜻)
+_ENV_SKIP_ATTRS = {"raw", "place", "align", "widest", "label", "caption", "dblfloat"}
+
+
+_STAMP_RE = re.compile(r"^// @ndhmd2typst-managed sha256=([0-9a-f]{64})[ \t]*\r?\n?\Z", re.M)
+
+
+def _lib_state(path):
+    """ndhmd.typ 사본의 상태: 'auto'(변환기가 놓은 그대로), 'edited'(놓은 뒤 고침), 'user'(표식 없음)."""
+    data = Path(path).read_bytes().decode("utf-8", "replace")
+    m = _STAMP_RE.search(data)
+    if not m:
+        return "user"
+    body = data[:m.start()].encode("utf-8")
+    return "auto" if hashlib.sha256(body).hexdigest() == m.group(1) else "edited"
+
+
+def _stamped_lib():
+    """내장 ndhmd.typ 에 '변환기가 놓은 사본' 표식을 붙인 바이트."""
+    body = (_HERE / "ndhmd.typ").read_bytes().decode("utf-8").replace("\r\n", "\n").rstrip("\n") + "\n"
+    h = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return (body + "// @ndhmd2typst-managed sha256=%s\n" % h).encode("utf-8")
+
+
+def find_lib(*dirs):
+    """쓸 ndhmd.typ. 사용자가 둔·고친 것이 앞서고, 변환기가 놓은 그대로의 사본은 낡을 수 있어 건너뛴다."""
+    for d in dirs:
+        c = Path(d) / "ndhmd.typ"
+        if c.is_file() and _lib_state(c) != "auto":
+            return c
+    return _HERE / "ndhmd.typ"
+
+
+def _lib_takes_extra(ctx):
+    """변환에 쓰일 ndhmd.typ 의 내장 환경이 `..extra` 로 그 밖의 속성을 받는가(0.1.27 이후 판)."""
+    c = find_lib(ctx.base_dir, Path.cwd())
+    try:
+        return "..extra" in c.read_text(encoding="utf-8")
+    except OSError:
+        return True
+
+
+def _typst_str(v):
+    """속성 값을 Typst 문자열 리터럴로(바깥 따옴표·중괄호는 이미 벗겨져 있다)."""
+    v = str(v).strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1]
+    return '"%s"' % v.replace("\\", "\\\\").replace('"', '\\"')
 
 
 _BUILTIN_ENVS = {"theorem", "lemma", "corollary", "proof", "abstract", "boxedt", "quote", "quotation",
@@ -1573,13 +1635,25 @@ def main(argv=None):
         print("알림: preamble:/beforestart: 의 LaTeX 설정은 옮기지 않습니다.", file=sys.stderr)
     out.parent.mkdir(parents=True, exist_ok=True)
     base = out.parent / "ndhmd.typ"
-    # 원고 폴더, 작업 폴더의 ndhmd.typ(--init-setup 으로 꺼내 고친 것)가 내장본보다 앞선다
-    lib = next((c for c in (src.parent / "ndhmd.typ", Path.cwd() / "ndhmd.typ") if c.is_file()),
-               _HERE / "ndhmd.typ")
-    if lib.resolve() != _HERE.joinpath("ndhmd.typ").resolve():
+    # 원고 폴더, 출력 폴더, 작업 폴더의 ndhmd.typ(--init-setup 으로 꺼내 고친 것)가 내장본보다 앞선다.
+    # 변환기가 놓은 그대로의 사본(표식이 맞는 것)은 사용자 파일이 아니므로 내장본으로 갈아 놓는다.
+    lib = find_lib(src.parent, out.parent, Path.cwd())
+    builtin = lib.resolve() == _HERE.joinpath("ndhmd.typ").resolve()
+    if not builtin:
         print("알림: %s 를 씁니다(내장 ndhmd.typ 대신)." % lib, file=sys.stderr)
+        if _lib_state(lib) == "user":
+            mine = re.search(r"ndhmd-typ-version:\s*(\S+)", lib.read_text(encoding="utf-8", errors="replace"))
+            cur = re.search(r"ndhmd-typ-version:\s*(\S+)", (_HERE / "ndhmd.typ").read_text(encoding="utf-8"))
+            if not mine or (cur and mine.group(1) != cur.group(1)):
+                print("알림: 이 ndhmd.typ 는 내장본(판 %s)과 판이 다릅니다(%s). 직접 고친 것이 아니라면 지우고 "
+                      "다시 변환하면 새 판이 놓입니다." % (cur.group(1) if cur else "?", "판 표시 없음" if not mine else "판 " + mine.group(1)),
+                      file=sys.stderr)
     if lib.resolve() != base.resolve():
-        shutil.copyfile(lib, base)
+        if builtin:
+            if not base.exists() or _lib_state(base) == "auto":
+                base.write_bytes(_stamped_lib())
+        else:
+            shutil.copyfile(lib, base)
 
     tcfg = cfg.get("typst") if isinstance(cfg.get("typst"), dict) else {}
     chosen = a.style or tcfg.get("style")

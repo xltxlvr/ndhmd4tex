@@ -1,5 +1,7 @@
 // ndhmd.typ — ndhmd2typst.py 가 내보내는 함수들의 기본 정의 (시제품 0.1.2)
-// 이 파일은 변환할 때마다 새로 덮어쓴다. 고칠 것은 <원고>_style.typ 에서 같은 이름으로 다시 정의한다.
+// 고칠 것은 <원고>_style.typ 에서 같은 이름으로 다시 정의한다. 이 파일을 직접 고쳤다면 변환기는 그대로 둔다.
+// 변환기가 놓은 사본(끝의 @ndhmd2typst-managed 표식이 맞는 것)은 변환할 때 새 판으로 바뀐다.
+// ndhmd-typ-version: 0.1.27
 #import "@preview/mitex:0.2.7": mi as _mi, mitex as _mitex
 
 // ── 언어별 낱말(라벨) ────────────────────────────────────
@@ -139,7 +141,7 @@
 }
 
 // ── 환경 ────────────────────────────────────────────────
-#let _theorem(key) = (title: none, body) => figure(
+#let _theorem(key) = (title: none, body, ..extra) => figure(
   kind: "theorem", supplement: nlabel(key),
   numbering: n => context numbering("1.1", counter(heading).get().first(), n),
   {
@@ -152,23 +154,23 @@
 #let env-theorem = _theorem("theorem")
 #let env-lemma = _theorem("lemma")
 #let env-corollary = _theorem("corollary")
-#let env-proof(title: none, body) = block[_#nlabel("proof")._ #body #h(1fr) $square$]
-#let env-abstract(body) = block(inset: (x: 2.5em), {
+#let env-proof(title: none, body, ..extra) = block[_#nlabel("proof")._ #body #h(1fr) $square$]
+#let env-abstract(body, ..extra) = block(inset: (x: 2.5em), {
   set text(size: 0.9em)    // article 의 abstract 는 \small
   align(center, strong(nlabel("abstract")))
   v(0.83em)
   body
 })
-#let env-boxedt(title: none, body) = block[#if title != none { box(stroke: 0.5pt, inset: (x: 3pt), outset: (y: 3pt), strong(title)); [: ] }#body]
-#let env-quote(body) = quote(block: true, { set par(first-line-indent: 0em); body })
-#let env-quotation(body) = quote(block: true, body)   // 문단 들여쓰기를 둔다
-#let env-center(body) = align(center, body)
-#let env-flushleft(body) = align(left, body)
-#let env-flushright(body) = align(right, body)
+#let env-boxedt(title: none, body, ..extra) = block[#if title != none { box(stroke: 0.5pt, inset: (x: 3pt), outset: (y: 3pt), strong(title)); [: ] }#body]
+#let env-quote(body, ..extra) = quote(block: true, { set par(first-line-indent: 0em); body })
+#let env-quotation(body, ..extra) = quote(block: true, body)   // 문단 들여쓰기를 둔다
+#let env-center(body, ..extra) = align(center, body)
+#let env-flushleft(body, ..extra) = align(left, body)
+#let env-flushright(body, ..extra) = align(right, body)
 // 연(stanza) 사이는 빈 줄 하나만큼 띄운다
-#let env-verse(body) = block(inset: (x: 2em), above: 1.4em, below: 1.4em,
+#let env-verse(body, ..extra) = block(inset: (x: 2em), above: 1.4em, below: 1.4em,
   { set par(first-line-indent: 0em, justify: false, spacing: 1.6em); body })
-#let env-hverse(body) = env-verse(body)
+#let env-hverse(body, ..extra) = env-verse(body)
 #let asterism = align(center, block(above: 1.5em, below: 1.5em)[\* \* \*])
 #let hrule = line(length: 100%, stroke: 0.5pt)
 

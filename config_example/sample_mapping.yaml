@@ -766,7 +766,7 @@ showexam:
 #   vars       true 면 블록이 값을 내놓을 수 있다: 변수 파일 경로가 환경 변수 NDHMD_VARS 와
 #              %(vars)s 로 주어지고, 본문·뒤 블록에서 {{=이름}} 으로 받는다 (0.37.0)
 #   prelude    이 도구의 모든 블록 앞에 붙일 파일(목록 가능). 고치면 블록이 다시 돈다
-#   deps       블록이 불러 쓰는 파일의 목록. 고치면 블록이 다시 돈다
+#   deps       블록이 불러 쓰는 파일의 목록(이진 파일 가능). 고치면 블록이 다시 돈다
 #   lang       echo=true 로 코드를 보일 때의 언어 이름 (기본 ext 에서)
 #   web, web_output   ndhmd2html 용 PNG 를 만드는 명령과 그 결과 파일
 #external:

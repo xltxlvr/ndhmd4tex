@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.26 (시제품)
+# ndhmd2typst 0.1.28 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -17,7 +17,7 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 | 파일 | 내용 | 덮어쓰기 |
 |---|---|---|
 | `원고.typ` | 본문 | 매번 |
-| `ndhmd.typ` | 기본 함수 정의 | 매번 |
+| `ndhmd.typ` | 기본 함수 정의 | 변환기가 놓은 그대로면 매번 새 판으로 바꾼다. 직접 고친 것은 그대로 둔다 |
 | `원고_style.typ` | 사용자 꾸밈 | 처음 한 번만 만듦 |
 
 ## 꾸미기 (`원고_style.typ`)
@@ -61,6 +61,14 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 상호참조(`[#..]` `[page:..]` `[E:..]` 등)와 조사, 그림(참조식 `![][이름]`, URL, `width=` `height=` `wrap`), 링크(참조식 포함), 운문, pipe/grid 표, 목록, 인용문, 코드, 수식(mitex),
 정리류·abstract·boxedt 환경, 설명 리스트와 긴 설명(`:::{description}`), 머릿표 목록(`:::{enumerate}`, `:::{itemize}`), `{{포함}}`,
 `external` 블록과 `{{=변수}}`(아래 "external"), 문헌 인용과 목록(`.bib` 파일을 `bibliography:` 로 지정하고 `[@키]` 로 인용하는 방식, 아래 "문헌 목록과 인용").
+
+### ndhmd.typ 의 갱신 (0.1.28)
+
+변환기가 놓는 `ndhmd.typ` 끝에는 `// @ndhmd2typst-managed sha256=…` 표식이 붙는다. 변환할 때 이 표식이 내용과 맞으면(고치지 않은 사본) 새 판으로 바꾸고, 내용을 고쳤거나 표식이 없으면(`--init-setup` 으로 꺼낸 것, 예전 사본) 사용자 파일로 보아 그대로 둔다. 표식 없는 파일의 판(`ndhmd-typ-version`)이 내장본과 다르면 알림을 낸다. 낡은 사본을 새로 받으려면 그 파일을 지우고 다시 변환한다.
+
+## 환경 속성 넘기기 (0.1.27)
+
+`:::{환경 title="…" author="…" price=1200}` 의 속성을 모두 그 환경의 Typst 함수에 이름 붙은 인자로 넘긴다. `title` 은 종전처럼 내용(`title: [..]`)이고 나머지는 문자열이다(`author: "…", price: "1200"`). 그래서 `_style.typ` 에서 `#let env-book(title: none, author: none, price: none, body) = …` 처럼 정의하면 속성이 그대로 들어오고 우회 블록이 필요 없다. LaTeX 쪽은 템플릿, HTML 은 `data-*` 로 받는 것과 같은 뜻이다. 조판 전용 속성(`raw` `place` `align` `widest` `label` `caption` `dblfloat`)은 넘기지 않는다. 속성 이름은 Typst 식별자여야 한다. 인자를 받지 않는 함수에 넘기면 Typst 가 "unexpected argument" 로 알려 주므로 정의에 `..extra` 를 두면 된다. 내장 환경(`env-quote` 등)은 새 ndhmd.typ 에서 `..extra` 를 받는다. 작업 폴더에 예전 ndhmd.typ 가 남아 있으면 내장 환경에는 속성을 넘기지 않고 경고한다(파일을 지우고 다시 변환).
 
 ## 조건·반복·태그 포함 (0.1.25)
 
