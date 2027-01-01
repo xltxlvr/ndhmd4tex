@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.39.0"
+__version__ = "0.39.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -2036,12 +2036,58 @@ def _flow_piece_kind(ref):
     return "paragraph"
 
 
+_CMP_SPLIT_RE = re.compile(r"\s*(<=|>=|<|>)\s*")
+_LABEL_RE = re.compile(r"^([A-Za-z][A-Za-z_-]*?)(\d+)$")
+
+
+def _cmp_key(v):
+    """비교할 값을 (종류, …) 로: 수 → ('n', x), 라벨(ASCII 머리 + 숫자 꼬리, t200 따위) → ('l', 머리, 번호),
+    그 밖 → ('s', 글). 날짜(2027-04-30)는 글이라 사전순이 곧 시간순이다."""
+    v = str(v).strip()
+    try:
+        return ("n", float(v))
+    except ValueError:
+        pass
+    m = _LABEL_RE.match(v)
+    if m:
+        return ("l", m.group(1), int(m.group(2)))
+    return ("s", v)
+
+
+def _cmp_chain(part, vals):
+    """`20<=샘플.나이<=30`, `문단<t200`, `i>=3` 같은 대소 비교(이어 쓰기 가능). 빈 값이 끼면 거짓."""
+    toks = _CMP_SPLIT_RE.split(part)
+    if len(toks) < 3 or len(toks) % 2 == 0 or any(not t.strip() for t in toks[0::2]):
+        raise IncludeError(f"대소 비교 '{part}' 의 꼴이 맞지 않습니다. 예: `20<=샘플.나이<=30`, `문단<t200`")
+    operands = []
+    for t in toks[0::2]:
+        t = t.strip()
+        operands.append(str(vals[t]) if t in vals else t)
+    if any(o.strip() == "" for o in operands):
+        return False
+    keys = [_cmp_key(o) for o in operands]
+    for k, (a, b) in enumerate(zip(keys, keys[1:])):
+        op = toks[1 + 2 * k]
+        if a[0] != b[0] or (a[0] == "l" and a[1] != b[1]):
+            raise IncludeError(f"대소 비교 '{part}' 에서 '{operands[k]}' 와 '{operands[k + 1]}' 은(는) 견줄 수 없습니다 "
+                               f"(수는 수끼리, `t200` 같은 라벨은 머리글자가 같은 것끼리, 나머지는 글끼리 견줍니다).")
+        x, y = a[2:] if a[0] == "l" else a[1:], b[2:] if b[0] == "l" else b[1:]
+        ok = {"<": x < y, "<=": x <= y, ">": x > y, ">=": x >= y}[op]
+        if not ok:
+            return False
+    return True
+
+
 def _flow_cond(expr, vals):
     """`a=b`, `a=b|c`, `a!=b`, `a`(정의되어 있고 거짓이 아님), `&` 로 이은 곱."""
     if not expr or not expr.strip():
         raise IncludeError("`:::{if}` 에 조건이 없습니다. 예: `:::{if model=A}`")
     for part in expr.split("&"):
         part = part.strip()
+        if _CMP_SPLIT_RE.search(part):
+            if not _cmp_chain(part, vals):
+                return False
+            continue
         pm = re.match(r"^(\S+#\S+)\s+is\s+(not\s+)?(\w+)$", part)
         if pm:
             if pm.group(3) not in _PIECE_KINDS:
