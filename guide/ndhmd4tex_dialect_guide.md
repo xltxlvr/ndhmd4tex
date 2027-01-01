@@ -2788,6 +2788,23 @@ mdash: '\ndhmdash{}'                  # 자체 매크로(preamble에 정의 필�
   `tablewrap`은 **mapping 키**다(front matter가 아니다): `mapping.yaml` 또는
   `mappingrule:`에서 `tablewrap: 60`처럼 바꾸고, `0`/`false`면 끈다.
   이 규칙은 파이프 표에만 적용되며 raw `tblr`/`tabular`는 건드리지 않는다.
+- **표의 괘선 모양 (`tablestyle`, 0.40.0).** 표 모양은 셋 중에서 고르기만 한다.
+
+  | 값 | 모양 |
+  |:---|:---|
+  | `booktabs` (기본) | `\toprule` `\midrule` `\bottomrule` 세 줄 |
+  | `plain` | 모든 가로선과 세로선(`hlines,vlines`) |
+  | `modern` | 머리글 배경색과 본문 줄무늬, 위아래 굵은 줄 |
+
+  `modern` 은 뒤에 `+색`을 붙여 색을 고른다: `modern+azure`. 색 이름은 ninecolors 의
+  `red orange yellow lime green teal cyan azure blue violet magenta rose gray` 이고
+  (안 주면 `cyan`), `azure` 라면 `azure4`(머리글)·`azure8!20`(줄무늬)로 나간다.
+  기본 헤더(`ndhmd-default.nmd`)가 `ninecolors` 를 불러 오므로 따로 넣지 않아도 된다. 자기 헤더를 쓰는 문서는 preamble 에서 `\usepackage{ninecolors}` 를 직접 불러야 한다.
+  문서 전체는 `mappingrule:` 에서 `tablestyle: modern+azure` 로, 표 하나는 속성 줄의
+  `style=plain` 으로 고른다(속성이 우선). 괘선 모양을 더 꾸미는 문법은 두지 않는다 —
+  다른 모양이 필요하면 raw `tblr` 로 직접 쓴다. `plain`·`modern` 에서는 `\cmidrule`
+  (grid 표 머리글의 부분 구분선)과 바닥글 구분선이 나가지 않는다. ndhmd2html 은
+  `<table class="tbl-plain|tbl-modern">` 로 비슷하게 꾸민다(색은 대략값).
 - **표 속성 줄 — 쪽나눔 표(`longtblr`).** 마지막 행 **바로 다음 줄**(빈 줄
   없이)에 `{…}`만 쓴 줄을 두면 그 표의 속성이 된다.
 

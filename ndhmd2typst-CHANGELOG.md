@@ -1,5 +1,11 @@
 # ndhmd2typst 변경 내역
 
+## 0.1.30 (2027-01-02)
+- ndhmd4tex 0.40.0 의 표 모양(mapping `tablestyle:`, 표 속성 `style=booktabs|plain|modern[+색]`)을 받는다. 표는 `#ndhmd-table(style:, color:, header:, rows:, …)` 로 나가고 `ndhmd.typ` 가 모양을 그린다(booktabs: 위·아래·머리글 아래 선, plain: 모든 선, modern: 머리글 색 바탕과 줄무늬). grid 표의 머리글 행은 `table.header` 로 묶는다. **기본 모양이 Typst 기본(모든 선)에서 booktabs 로 바뀐다.**
+- 표 모양 읽기는 ndhmd4tex 의 `_table_style` 을 쓰지 않고 같은 규칙으로 따로 구현했다. 0.40.0 의 그 함수는 "modern 이 아닌 모양에 색을 준" 경우에 경고를 내다 `TypeError` 로 멈춘다(`_style_warn` 에 `file=` 인자를 잘못 넘김).
+- 확인: 파이프 표와 grid 표, 캡션·라벨 붙은 표, 표 속성이 mapping 보다 앞서는 것, 잘못된 모양·색 경고가 PDF 까지 나온다. 기존 샘플 4개의 `.typ` 이 그대로다(표 없음).
+
+
 ## 0.1.29 (2027-01-01)
 - ndhmd4tex 0.39.0 의 표 파일 반복(`:::{for s in 명단.xlsx}`, `!시트`, `.csv` `.tsv`, `where 조건`, `{{=s.열}}` `{{=s.#}}`)을 검토했다. 풀이가 모두 `expand_flow` 안에서 끝나므로 변환기 코드는 고칠 것이 없었고, 그대로 따라간다. ndhmd4tex 가 0.39.0 보다 옛 판이면 표 파일 반복이 있을 때 까닭을 알리는 경고를 낸다.
 - 확인(ndhmd4tex 0.39.0): xlsx 의 행 반복, `where 학년=1`, 시트 지정, cp949 csv, 반복 안의 `:::{if s.학년=2}` 가 풀려 PDF 가 나온다. 없는 열은 "있는 열: …" 오류로 멈춘다. 기존 샘플 4개의 `.typ` 이 그대로다. 0.38.3 에서는 xlsx 를 텍스트로 읽으려다 멈춘다.

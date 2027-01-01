@@ -1,5 +1,14 @@
 # ndhmd4tex 변경 이력
 
+## ndhmd4tex 0.40.1
+
+- **버그 수정**: `plain+red`·`booktabs+azure` 처럼 modern 이 아닌 표 모양에 색을 주면 경고 대신 `TypeError` 로 멈추던 문제(경고 함수에 `file=` 을 잘못 넘김). 이제 "색은 modern 에서만 쓸 수 있습니다" 경고를 내고 색을 무시한다.
+
+## ndhmd4tex 0.40.0 / ndhmd2html 0.18.0
+
+- **표 모양 `tablestyle`**: `booktabs`(기본, 지금 모양) · `plain`(`hlines,vlines`) · `modern`(머리글 배경색과 줄무늬). `modern+azure` 처럼 ninecolors 색 이름 13가지 중 하나를 붙일 수 있다(기본 cyan; `azure4` 머리글, `azure8!20` 줄무늬). mapping 키이고 표 속성 줄의 `style=` 이 우선한다. 파이프 표와 grid 표 모두에 적용되며, plain·modern 에서는 `\cmidrule`·바닥글 구분선이 없다. `ninecolors` 는 기본 헤더(`ndhmd-default.nmd`)가 불러 오며, 자기 헤더를 쓰는 문서만 직접 넣는다. ndhmd2html 은 `tbl-plain`/`tbl-modern` 클래스로 비슷하게 꾸민다.
+- 기본값이 `booktabs` 라 기존 문서의 출력은 바뀌지 않는다.
+
 ## ndhmd4tex 0.39.1
 
 - `:::{if …}` 조건에 **대소 비교** `<` `<=` `>` `>=` (이어 쓰기 가능: `20<=샘플.나이<=30`). 수는 수끼리, `t200` 같은 라벨(ASCII 글자 + 숫자)은 같은 머리글자끼리 번호로, 그 밖은 글 사전순으로 견준다. 종류가 다르면 오류, 빈 값이 끼면 거짓.

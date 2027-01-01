@@ -3014,6 +3014,23 @@ mdash: '\ndhmdash{}'                  # your own macro (needs a preamble definit
   matter): set e.g. `tablewrap: 60` in `mapping.yaml` or `mappingrule:`, and
   `0`/`false` turns it off. It applies to pipe tables only; raw
   `tblr`/`tabular` are never touched.
+- **Table rule style (`tablestyle`, 0.40.0).** A table's look is one of three fixed choices.
+
+  | Value | Look |
+  |:---|:---|
+  | `booktabs` (default) | three rules: `\toprule` `\midrule` `\bottomrule` |
+  | `plain` | every horizontal and vertical rule (`hlines,vlines`) |
+  | `modern` | coloured header background, striped body, heavy top and bottom rules |
+
+  `modern` takes a colour after a plus sign: `modern+azure`. The names are those of ninecolors:
+  `red orange yellow lime green teal cyan azure blue violet magenta rose gray` (`cyan` if omitted);
+  `azure` gives `azure4` for the header and `azure8!20` for the stripes.
+  The default header (`ndhmd-default.nmd`) loads `ninecolors`, so nothing more is needed; a document with its own header must load it itself with `\usepackage{ninecolors}` in the preamble.
+  Choose for the whole document with `tablestyle: modern+azure` in `mappingrule:`, and for one table
+  with `style=plain` in its attribute line (the attribute wins). There is no syntax for
+  designing the rules further: for any other look write a raw `tblr`. With `plain` and `modern`
+  no `\cmidrule` (partial rules under a grid-table header) or footer rule is emitted. ndhmd2html
+  approximates the look with `<table class="tbl-plain|tbl-modern">` (colours are approximate).
 - **Table attribute line — page-breaking tables (`longtblr`).** A line
   consisting only of `{…}` placed **immediately after** the last row (no blank
   line) holds the table's attributes.

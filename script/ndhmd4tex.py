@@ -27,7 +27,7 @@ try:
 except ImportError:
     sys.exit("이 스크립트는 PyYAML이 필요합니다:  pip install pyyaml")
 
-__version__ = "0.39.1"
+__version__ = "0.40.1"
 
 # --------------------------------------------------------------------------
 # 0. 보호(placeholder) 메커니즘
@@ -535,6 +535,7 @@ DEFAULT_CONFIG = {
     # 아니다. X 열이 하나라도 있으면 tabularray는 표를 \linewidth 전체
     # 폭으로 늘리기 때문에, 넘치지 않는 표에는 일부러 적용하지 않는다.
     "tablewrap": 70,
+    "tablestyle": "booktabs",
     "verbatim_env": "verbatim",
     "codeblock_template": "\\begin{minted}{%(lang)s}\n%(body)s\n\\end{minted}",
     # ```showexam 블록: 왼쪽에 마크다운 원문(verbatim), 오른쪽에 그것을 변환한
@@ -7534,10 +7535,64 @@ def _wrap_colspec(align_chars, header, body_cells, budget):
 # 파이프 표 바로 다음 줄의 `{키=값,...}`(표 속성 줄). `|`가 없는 줄만 속성으로
 # 본다 — `|`가 있으면 그냥 본문 행이다.
 _TABLE_ATTR_LINE_RE = re.compile(r"^\{((?:[^{}|]|\{[^{}]*\})*)\}$")
-_TABLE_ATTR_KEYS = ("env", "caption", "label", "rowhead", "widths")
+_TABLE_ATTR_KEYS = ("env", "caption", "label", "rowhead", "widths", "style")
+
+# 표의 괘선 모양. booktabs(기본, \toprule 류) · plain(모든 가로·세로선) · modern(머리글 색과 줄무늬).
+# 모양은 이 셋 중에서 고르기만 하고 더 꾸미려면 raw tblr 을 쓴다.
+_TABLE_STYLES = ("booktabs", "plain", "modern")
+_NINECOLORS = ("red", "orange", "yellow", "lime", "green", "teal", "cyan", "azure",
+               "blue", "violet", "magenta", "rose", "gray")
 
 
-def _table_begin(tattrs, colspec, cfg, pr, default_rowhead="1"):
+_STYLE_WARNED = set()
+
+
+def _style_warn(msg):
+    """같은 표 모양 경고가 표마다 되풀이되지 않게 한 번만 낸다."""
+    if msg not in _STYLE_WARNED:
+        _STYLE_WARNED.add(msg)
+        print(msg, file=sys.stderr)
+
+
+def _table_style(tattrs, cfg):
+    """표 속성 style= 이 있으면 그것을, 없으면 mapping 의 tablestyle 을 읽어 (모양, 색)을 돌려준다.
+    `modern+azure` 처럼 `+` 뒤에 ninecolors 색 이름을 줄 수 있다(modern 에서만, 기본 cyan)."""
+    raw = tattrs.get("style") or cfg.get("tablestyle") or "booktabs"
+    raw = str(raw).strip().strip('"\'').lower()
+    name, _, color = raw.partition("+")
+    name, color = name.strip(), color.strip()
+    if name not in _TABLE_STYLES:
+        _style_warn(f"경고: 표 모양 '{raw}' 을(를) 알 수 없습니다 ({', '.join(_TABLE_STYLES)}). "
+              f"booktabs 로 처리합니다.")
+        return "booktabs", "cyan"
+    if color and name != "modern":
+        _style_warn(f"경고: 표 모양 '{raw}' 의 색 '{color}' 은(는) modern 에서만 쓸 수 있습니다. 무시합니다.")
+        color = ""
+    if color and color not in _NINECOLORS:
+        _style_warn(f"경고: 색 '{color}' 은(는) ninecolors 의 색이 아닙니다 ({', '.join(_NINECOLORS)}). "
+              f"cyan 으로 처리합니다.")
+        color = ""
+    return name, (color or "cyan")
+
+
+def _table_style_keys(style, color, hdr_rows):
+    """plain/modern 이 tblr 여는 줄에 더하는 tabularray 키들. booktabs 는 없다."""
+    if style == "plain":
+        return ["hlines", "vlines"]
+    if style == "modern":
+        keys = ["hline{1,Z}={1pt}"]
+        if hdr_rows > 0:
+            keys.append("hline{%d}={solid}" % (hdr_rows + 1))
+        keys.append("row{odd}={%s8!20}" % color)
+        if hdr_rows > 0:
+            rr = "1" if hdr_rows == 1 else "1-%d" % hdr_rows
+            keys.append("row{%s}={bg=%s4,fg=white,font=\\sffamily\\bfseries\\small}" % (rr, color))
+        return keys
+    return []
+
+
+
+def _table_begin(tattrs, colspec, cfg, pr, default_rowhead="1", hdr_rows=1):
     """표의 여는 줄(\\begin{tblr} / \\begin{longtblr}[...])과 환경 이름을 돌려준다.
     파이프 표와 grid 표가 공유한다. default_rowhead 는 longtblr 에서 쪽마다
     되풀이할 머리글 행 수의 기본값이다."""
@@ -7552,6 +7607,8 @@ def _table_begin(tattrs, colspec, cfg, pr, default_rowhead="1"):
         if env_val not in ("tblr", "default", ""):
             print(f"경고: 표 속성 env={env_val} 을(를) 알 수 없습니다 "
                   f"(long 또는 tblr). tblr 로 처리합니다.", file=sys.stderr)
+    tstyle, tcolor = _table_style(tattrs, cfg)
+    extra = _table_style_keys(tstyle, tcolor, hdr_rows)
     caption_t = tattrs.get("caption")
     label_t = (tattrs.get("label") or "").strip()
     if tenv == "tblr" and (caption_t or label_t):
@@ -7571,7 +7628,10 @@ def _table_begin(tattrs, colspec, cfg, pr, default_rowhead="1"):
         keys = ["colspec={%s}" % colspec]
         if rowhead and rowhead != "0":
             keys.append("rowhead=%s" % rowhead)
+        keys += extra
         begin = rf"\begin{{longtblr}}{opt_part}{{{','.join(keys)}}}"
+    elif extra:
+        begin = rf"\begin{{tblr}}{{{','.join(['colspec={%s}' % colspec] + extra)}}}"
     else:
         begin = rf"\begin{{tblr}}{{{colspec}}}"
     return begin, tenv
@@ -7640,14 +7700,17 @@ def render_table(lines, cfg, pr):
 
     begin, tenv = _table_begin(tattrs, colspec, cfg, pr)
 
-    out = [begin, r"\toprule"]
+    booktabs = _table_style(tattrs, cfg)[0] == "booktabs"
+    out = [begin] + ([r"\toprule"] if booktabs else [])
     out.append(" & ".join(process_inline(h, cfg, pr) for h in header) + r" \\")
-    out.append(r"\midrule")
-    
+    if booktabs:
+        out.append(r"\midrule")
+
     for cells in body_cells:
         out.append(" & ".join(process_inline(c, cfg, pr) for c in cells) + r" \\")
-        
-    out.append(r"\bottomrule")
+
+    if booktabs:
+        out.append(r"\bottomrule")
     out.append(rf"\end{{{tenv}}}")
     return "\n".join(out)
 
@@ -7896,10 +7959,13 @@ def render_grid_table(blk, cfg, pr):
                 colspec = wrapped
 
     hrows = tbl["header_rows"]
-    begin, tenv = _table_begin(tattrs, colspec, cfg, pr, default_rowhead=str(hrows))
-    out = [begin, r"\toprule"]
+    begin, tenv = _table_begin(tattrs, colspec, cfg, pr, default_rowhead=str(hrows), hdr_rows=hrows)
+    booktabs = _table_style(tattrs, cfg)[0] == "booktabs"
+    out = [begin] + ([r"\toprule"] if booktabs else [])
     for r in range(nrows):
-        if tbl["footer_start"] is not None and r == tbl["footer_start"]:
+        if not booktabs:
+            pass
+        elif tbl["footer_start"] is not None and r == tbl["footer_start"]:
             out.append(r"\midrule")
         elif hrows and r == hrows:
             out.append(r"\midrule")
@@ -7915,9 +7981,11 @@ def render_grid_table(blk, cfg, pr):
                 text = r"\SetCell[" + ",".join(opts) + "]{}" + text
             parts.append(text)
         out.append(" & ".join(parts) + r" \\")
-        for a, b in tbl["cmid"].get(r, []):
-            out.append(rf"\cmidrule[lr]{{{a}-{b}}}")
-    out.append(r"\bottomrule")
+        if booktabs:
+            for a, b in tbl["cmid"].get(r, []):
+                out.append(rf"\cmidrule[lr]{{{a}-{b}}}")
+    if booktabs:
+        out.append(r"\bottomrule")
     out.append(rf"\end{{{tenv}}}")
     return "\n".join(out)
 

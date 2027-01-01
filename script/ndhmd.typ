@@ -1,7 +1,7 @@
 // ndhmd.typ — ndhmd2typst.py 가 내보내는 함수들의 기본 정의 (시제품 0.1.2)
 // 고칠 것은 <원고>_style.typ 에서 같은 이름으로 다시 정의한다. 이 파일을 직접 고쳤다면 변환기는 그대로 둔다.
 // 변환기가 놓은 사본(끝의 @ndhmd2typst-managed 표식이 맞는 것)은 변환할 때 새 판으로 바뀐다.
-// ndhmd-typ-version: 0.1.27
+// ndhmd-typ-version: 0.1.30
 #import "@preview/mitex:0.2.7": mi as _mi, mitex as _mitex
 
 // ── 언어별 낱말(라벨) ────────────────────────────────────
@@ -423,4 +423,41 @@
   show enum: outer
   show terms: outer
   body
+}
+
+// ── 표 ──────────────────────────────────────────────────────
+// 변환기가 #ndhmd-table(style: .., color: .., header: 머리글 행 수, rows: 전체 행 수, ..) 로 낸다.
+// style: "booktabs"(기본: 위·아래 굵은 선과 머리글 아래 가는 선) · "plain"(모든 선) · "modern"(머리글 색과 줄무늬).
+// color 는 modern 의 ninecolors 색 이름. mapping 의 tablestyle 이나 표 속성 style= 로 고른다.
+#let ndhmd-table-colors = (
+  red: (rgb("#c62828"), rgb("#fdeaea")), orange: (rgb("#ef6c00"), rgb("#fff1e0")),
+  yellow: (rgb("#f9a825"), rgb("#fff9e0")), lime: (rgb("#9e9d24"), rgb("#f6f8e0")),
+  green: (rgb("#2e7d32"), rgb("#e6f4e7")), teal: (rgb("#00796b"), rgb("#e0f2f0")),
+  cyan: (rgb("#00838f"), rgb("#e0f5f8")), azure: (rgb("#1565c0"), rgb("#e3effc")),
+  blue: (rgb("#283593"), rgb("#e6e8f7")), violet: (rgb("#6a1b9a"), rgb("#f0e6f6")),
+  magenta: (rgb("#ad1457"), rgb("#fbe6ef")), rose: (rgb("#c2185b"), rgb("#fde7ee")),
+  gray: (rgb("#546e7a"), rgb("#eceff1")),
+)
+#let ndhmd-table(style: "booktabs", color: "cyan", header: 1, rows: 0, ..args) = {
+  if style == "plain" {
+    table(stroke: 0.5pt, ..args)
+  } else if style == "modern" {
+    let (dark, light) = ndhmd-table-colors.at(color, default: ndhmd-table-colors.cyan)
+    show table.header: set text(fill: white, weight: "bold", size: 0.9em)
+    table(
+      stroke: none,
+      fill: (x, y) => if y < header { dark } else if calc.even(y) { light } else { none },
+      table.hline(y: 0, stroke: 1pt + dark),
+      ..args,
+      table.hline(y: rows, stroke: 1pt + dark),
+    )
+  } else {
+    table(
+      stroke: none,
+      table.hline(y: 0, stroke: 1pt),
+      if header > 0 { table.hline(y: header, stroke: 0.5pt) },
+      ..args,
+      table.hline(y: rows, stroke: 1pt),
+    )
+  }
 }

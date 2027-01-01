@@ -179,7 +179,7 @@ except ImportError as _e:      # pragma: no cover
               f"  ({_e})", file=sys.stderr)
         sys.exit(1)
 
-__version__ = "0.17.2"
+__version__ = "0.18.0"
 
 _NEEDS = ("split_blocks", "resolve_includes", "parse_grid_table", "resolve_quotes", "quotes_cjk_only", "_scope_replace", "scope_cut_endinput", "apply_scope_markers", "_scope_is_marker",
           "_comment_spans", "_parse_note_tag", "JOIN_BR", "rtl_wrap", "rtl_only_script", "expand_external")
@@ -2091,6 +2091,16 @@ def _cell(tag, html, align, span=""):
     return "<%s%s%s>%s</%s>" % (tag, span, style, html, tag)
 
 
+# ninecolors 색 이름 -> (진한 색, 옅은 색) 대략값. LaTeX 쪽 정확한 색과 똑같지는 않다.
+_NINE_HEX = {
+    "red": ("#c62828", "#fdeaea"), "orange": ("#ef6c00", "#fff1e0"), "yellow": ("#f9a825", "#fff9e0"),
+    "lime": ("#9e9d24", "#f6f8e0"), "green": ("#2e7d32", "#e6f4e7"), "teal": ("#00796b", "#e0f2f0"),
+    "cyan": ("#00838f", "#e0f5f8"), "azure": ("#1565c0", "#e3effc"), "blue": ("#283593", "#e6e8f7"),
+    "violet": ("#6a1b9a", "#f0e6f6"), "magenta": ("#ad1457", "#fbe6ef"), "rose": ("#c2185b", "#fde7ee"),
+    "gray": ("#546e7a", "#eceff1"),
+}
+
+
 def _table_open(tattrs, ctx):
     """<table> 여는 태그와 <caption>. caption/label 만 쓰고 env/rowhead 는 버린다."""
     cap_src = tattrs.get("caption")
@@ -2103,7 +2113,14 @@ def _table_open(tattrs, ctx):
         cap = ('\n<caption><span class="caption-label">%s %s.</span> %s</caption>'
                % (esc(ctx.names["table"]), num, cap_html))
     tid = ' id="%s"' % esc_attr(ctx.label(label, "table", num, plain(cap_html))) if label else ""
-    return "<table%s>%s" % (tid, cap)
+    tstyle, tcolor = nd._table_style(tattrs, ctx.cfg)
+    cls = ""
+    if tstyle != "booktabs":
+        hexes = _NINE_HEX.get(tcolor, _NINE_HEX["cyan"])
+        cls = ' class="tbl-%s"' % tstyle
+        if tstyle == "modern":
+            cls += ' style="--tc:%s;--tl:%s"' % hexes
+    return "<table%s%s>%s" % (cls, tid, cap)
 
 
 def pipe_table(lines, ctx):
@@ -3082,6 +3099,11 @@ table {
 th, td { padding: 0.3em 0.8em; vertical-align: top; }
 thead th { border-bottom: 1px solid currentColor; }
 tfoot td { border-top: 1px solid currentColor; }
+table.tbl-plain, table.tbl-plain th, table.tbl-plain td { border: 1px solid currentColor; }
+table.tbl-modern { border-top: 2px solid var(--tc); border-bottom: 2px solid var(--tc); }
+table.tbl-modern thead th { background: var(--tc); color: #fff; border-bottom: 1px solid var(--tc);
+                            font-family: sans-serif; font-weight: bold; }
+table.tbl-modern tbody tr:nth-child(even) td { background: var(--tl); }   /* LaTeX row{odd}: 머리글이 1행, 본문 둘째 줄부터 번갈아 */
 td p { margin: 0.3em 0; }               /* grid 표의 여러 문단 셀 */
 caption { margin-bottom: 0.4em; }
 figure.table { margin: 1.5em 0; text-align: center; }   /* :::{table caption=...} */

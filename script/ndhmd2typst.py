@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-__version__ = "0.1.29"
+__version__ = "0.1.30"
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 try:
@@ -829,10 +829,36 @@ def lst(lines, ctx):
     return "\n".join(out)
 
 
-def table_wrap(cells_src, ncols, aligns, attrs, ctx):
+_TABLE_STYLES = ("booktabs", "plain", "modern")
+_NINECOLORS = ("red", "orange", "yellow", "lime", "green", "teal", "cyan", "azure",
+               "blue", "violet", "magenta", "rose", "gray")
+
+
+def table_style(attrs, ctx):
+    """표 속성 style= 이나 mapping 의 tablestyle 에서 (모양, 색). `modern+azure` 처럼 색은 modern 에서만.
+    ndhmd4tex 0.40.0 의 _table_style 과 같은 규칙이다(그 함수는 경고를 내다 멈추는 곳이 있어 따로 읽는다)."""
+    raw = attrs.get("style") or ctx.cfg.get("tablestyle") or "booktabs"
+    raw = str(raw).strip().strip("\"'").lower()
+    name, _, color = raw.partition("+")
+    name, color = name.strip(), color.strip()
+    if name not in _TABLE_STYLES:
+        ctx.warn("표 모양 '%s' 을(를) 모릅니다(%s). booktabs 로 처리합니다." % (raw, ", ".join(_TABLE_STYLES)))
+        return "booktabs", "cyan"
+    if color and name != "modern":
+        ctx.warn("표 모양 '%s' 의 색은 modern 에서만 쓸 수 있습니다. 무시합니다." % raw)
+        color = ""
+    if color and color not in _NINECOLORS:
+        ctx.warn("색 '%s' 은(는) ninecolors 의 색이 아닙니다(%s). cyan 으로 처리합니다." % (color, ", ".join(_NINECOLORS)))
+        color = ""
+    return name, (color or "cyan")
+
+
+def table_wrap(cells_src, ncols, aligns, attrs, ctx, nrows=0, header=1):
     names = {"l": "left", "c": "center", "r": "right"}
     al = ", ".join(names.get(a, "left") for a in aligns)
-    tbl = "table(\n  columns: %d,\n  align: (%s,),\n%s\n)" % (ncols, al, cells_src)
+    style, color = table_style(attrs, ctx)
+    tbl = ('ndhmd-table(\n  style: "%s", color: "%s", header: %d, rows: %d,\n  columns: %d,\n  align: (%s,),\n%s\n)'
+           % (style, color, header, nrows, ncols, al, cells_src))
     cap = attrs.get("caption")
     label = attrs.get("label")
     if not cap and not label:
@@ -863,13 +889,14 @@ def pipe_table(lines, ctx):
     for r in rows[2:]:
         row = (nd._split_table_row(r) + [""] * n)[:n]
         cells.append("  " + " ".join("[%s]," % para(c, ctx) for c in row))
-    return table_wrap("\n".join(cells), n, aligns, attrs, ctx)
+    return table_wrap("\n".join(cells), n, aligns, attrs, ctx, nrows=len(rows) - 1, header=1)
 
 
 def grid_table(b, ctx):
     tbl, attr = nd.parse_grid_table(b)
     attrs = nd.parse_figure_attrs(nd._TABLE_ATTR_LINE_RE.match(attr).group(1)) if attr else {}
-    cells = []
+    hrows = int(tbl.get("header_rows") or 0)
+    head, cells = [], []
     for cl in sorted(tbl["cells"], key=lambda c: (c["row"], c["col"])):
         body = "#parbreak()".join(para(p, ctx) for p in cl["paras"])
         span = []
@@ -877,8 +904,11 @@ def grid_table(b, ctx):
             span.append("colspan: %d" % cl["cs"])
         if cl["rs"] > 1:
             span.append("rowspan: %d" % cl["rs"])
-        cells.append("  table.cell(%s)[%s]," % (", ".join(span), body) if span else "  [%s]," % body)
-    return table_wrap("\n".join(cells), tbl["ncols"], tbl["aligns"], attrs, ctx)
+        one = "table.cell(%s)[%s]," % (", ".join(span), body) if span else "[%s]," % body
+        (head if cl["row"] < hrows else cells).append("  " + one)
+    if head:
+        cells.insert(0, "  table.header(\n" + "\n".join(head) + "\n  ),")
+    return table_wrap("\n".join(cells), tbl["ncols"], tbl["aligns"], attrs, ctx, nrows=tbl["nrows"], header=hrows)
 
 
 _TYPST_NUM = {"arabic": "1", "lalpha": "a", "ualpha": "A", "lroman": "i", "uroman": "I",

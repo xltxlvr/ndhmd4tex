@@ -1,4 +1,4 @@
-# ndhmd2typst 0.1.29 (시제품)
+# ndhmd2typst 0.1.30 (시제품)
 
 ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd4tex.py` 가 있는 폴더(저장소의 `script/`)에 둔다.
 
@@ -65,6 +65,18 @@ ndhmd 원고를 Typst 로 바꾼다. `ndhmd2typst.py` 와 `ndhmd.typ` 를 `ndhmd
 ### ndhmd.typ 의 갱신 (0.1.28)
 
 변환기가 놓는 `ndhmd.typ` 끝에는 `// @ndhmd2typst-managed sha256=…` 표식이 붙는다. 변환할 때 이 표식이 내용과 맞으면(고치지 않은 사본) 새 판으로 바꾸고, 내용을 고쳤거나 표식이 없으면(`--init-setup` 으로 꺼낸 것, 예전 사본) 사용자 파일로 보아 그대로 둔다. 표식 없는 파일의 판(`ndhmd-typ-version`)이 내장본과 다르면 알림을 낸다. 낡은 사본을 새로 받으려면 그 파일을 지우고 다시 변환한다.
+
+## 표 모양 (0.1.30)
+
+표 속성 `{style=modern+azure}` 이나 mapping 의 `tablestyle:` 로 모양을 고른다(ndhmd4tex 0.40.0 과 같은 규칙: 표 속성이 mapping 보다 앞선다). 변환기는 `#ndhmd-table(style: "modern", color: "azure", header: 1, rows: 5, …)` 로 내고 그리는 일은 `ndhmd.typ` 가 한다.
+
+| 모양 | 그림 |
+|---|---|
+| `booktabs`(기본) | 위·아래 굵은 선과 머리글 아래 가는 선(LaTeX 의 `\toprule` 류) |
+| `plain` | 모든 가로·세로선 |
+| `modern` | 머리글 색 바탕에 흰 글씨, 본문 줄무늬. `modern+색` 으로 ninecolors 색을 고른다(기본 cyan) |
+
+색은 ninecolors 의 이름만 받고 대략값이다(LaTeX 쪽 색과 똑같지는 않다). 모르는 모양이나 색은 경고하고 booktabs/cyan 으로 처리한다. 예전에는 표에 Typst 기본 모양(모든 선)이 나갔으므로 **기본 모양이 바뀐다.** 옛 모양을 원하면 `tablestyle: plain`. 새 `ndhmd.typ` 가 필요하다(옛것이 작업 폴더에 남아 있으면 표가 컴파일되지 않는다. 변환기가 놓은 사본은 자동으로 갱신된다).
 
 ## 환경 속성 넘기기 (0.1.27)
 

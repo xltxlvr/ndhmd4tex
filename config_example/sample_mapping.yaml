@@ -469,6 +469,14 @@ linecomment: false
 # false 면 끈다. (X 열이 있으면 표가 줄 폭 전체로 늘어난다는 점에 주의.)
 tablewrap: 70
 
+# ── 표의 괘선 모양 ───────────────────────────────────────────────
+# booktabs(기본): \toprule·\midrule·\bottomrule. plain: 모든 가로·세로선.
+# modern: 머리글 배경색 + 줄무늬(ninecolors 필요: 기본 헤더 ndhmd-default.nmd 가 불러 오며,
+# 자기 헤더를 쓰면 preamble 에 \usepackage{ninecolors} 를 직접 넣는다).
+# modern 은 색 이름을 붙일 수 있다(modern+azure; 기본 cyan). 표 하나만 바꾸려면
+# 표 속성 줄의 style=plain 처럼 쓴다.
+tablestyle: booktabs
+
 
 # ── 5.5. 색인 명령 ([[표시|색인어]]) ──────────────────────────────
 # %(text)s 에 표시 텍스트가, %(term)s 에 색인어가 들어간다.
