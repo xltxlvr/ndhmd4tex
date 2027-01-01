@@ -5,12 +5,6 @@ mappingrule+: |
   typst:
     style: card.typ
     environments: {card: card, reply: reply}
-  external:
-    invite:
-      run: "ndh-mailmerge %(src)s --data guests.csv"
-      ext: txt
-      result: markdown
-      deps: [guests.csv]
   environments:
     card:
       begin: '\begin{card}{%(to)s}{%(host)s}{%(child)s}{%(title)s}'
@@ -33,8 +27,8 @@ preamble: |
   \pagestyle{empty}
 ---
 
-```external tool=invite
-:::{card to="<<name>>" host="Susie's" child="승연" title="생일잔치!"}
+:::{for g in guests.csv}
+:::{card to="{{=g.name}}" host="Susie's" child="승연" title="생일잔치!"}
 12:00–2:00 P.M.
 
 Saturday, April 30th
@@ -52,9 +46,9 @@ Wear play clothes.
 
 비 오면 연기합니다.
 :::
-<<if age<8>>
 
+:::{if g.age<8}
 *보호자와 함께 오세요.*
-<<end>>
 :::
-```
+:::
+:::

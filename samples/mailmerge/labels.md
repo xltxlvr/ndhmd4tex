@@ -5,12 +5,6 @@ mappingrule+: |
   typst:
     style: label.typ
     environments: {addr: addr}
-  external:
-    labels:
-      run: "ndh-mailmerge %(src)s --data guests.csv"
-      ext: txt
-      result: markdown
-      deps: [guests.csv]
   environments:
     addr:
       begin: '\begin{addr}'
@@ -27,10 +21,10 @@ preamble: |
   \pagestyle{empty}
 ---
 
-```external tool=labels
+:::{for g in guests.csv}
 :::{addr}
-<<address>>
+{{=g.address}}
 
-**<<name>>** 귀하
+**{{=g.name}}** 귀하
 :::
-```
+:::

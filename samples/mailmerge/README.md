@@ -1,58 +1,47 @@
-# ndh-mailmerge 샘플
+# 메일 머지 샘플
 
 `guests.csv` 의 줄마다 틀을 한 번씩 채워 초대장(`invite.md`)과 주소 라벨(`labels.md`)을 만든다.
-Python 코드는 쓰지 않는다.
+ndhmd4tex 의 표 파일 반복(`:::{for}`)과 조건(`:::{if}`)만 쓰므로 스크립트나 외부 도구가 필요 없다.
 
-## 준비
-
-`ndh-mailmerge` 실행 파일이 `ndhmd4tex` 과 같은 폴더나 PATH에 있어야 한다.
-`ndh-mailmerge.py` 로 직접 만들려면 다음과 같이 한다(Windows에서 만들면 `ndh-mailmerge.exe`).
-
-    pyinstaller --onefile ndh-mailmerge.py
-
-Python이 있는 컴퓨터에서 exe 없이 쓰려면 `invite.md`, `labels.md` 의 `run:` 을
-`python ndh-mailmerge.py %(src)s --data guests.csv` 로(macOS·Linux는 `python3`) 바꾸고,
-`deps:` 를 `[guests.csv, ndh-mailmerge.py]` 로 바꾼다.
+ndhmd4tex 0.39.1 이상이 필요하다. Typst 는 ndhmd2typst 0.1.29 에서 확인했다.
 
 ## 만들기
 
-    ndhmd4tex invite.md --external
+    ndhmd4tex invite.md
     xelatex invite.tex
 
-`labels.md` 도 같다. ndhmdWriter에서는 외부 도구 실행을 켜고 컴파일한다.
+`labels.md` 도 같다.
 
 ## Typst
 
-    ndhmd2typst invite.md --external
+    ndhmd2typst invite.md
     typst compile invite.typ
 
-초대장 모양은 `card.typ`, 라벨 모양은 `label.typ` 에서 고친다. 초대장의 속성(받는 사람 등)을
-넘기려면 ndhmd2typst 0.1.28처럼 새 판이어야 한다(0.1.25에서는 이름이 빠진다).
-
-## 명단
-
-첫 줄이 열 이름이다. UTF-8 또는 CP949(한국어 Windows 엑셀의 'CSV' 저장)를 읽는다.
-CP949 명단은 ndhmd4tex 0.38.5 이상이어야 한다.
+초대장 모양은 `card.typ`, 라벨 모양은 `label.typ` 에서 고친다.
 
 ## 틀
 
-    <<name>>              그 줄의 값
-    <<if age<8>>          조건에 맞을 때만
-    <<else>>
-    <<end>>
-    <<only name=지민>>    이 조건에 맞는 줄만 만든다
+    :::{for g in guests.csv}            줄마다 되풀이
+    {{=g.name}}                         그 줄의 값 ({{=g.#}} 는 행 번호)
+    :::{if g.age<8}                     조건에 맞을 때만
+    *보호자와 함께 오세요.*
+    :::
+    :::
 
-- `<<if>>`, `<<else>>`, `<<end>>`, `<<only>>` 는 한 줄을 통째로 쓴다.
-- 조건: `열`, `열=값|값`, `열!=값`, `열<수` (`<=`, `>`, `>=`), `&` 로 잇기.
-- `{{=name}}` 은 쓰지 않는다. ndhmd4tex 자체의 변수 문법이다.
-- 한 사람 것만 미리 보려면 틀 첫 줄에 `<<only name=지민>>` 을 넣고, 끝나면 지운다.
+- 조건: `g.열`, `g.열=값|값`, `g.열!=값`, `<` `<=` `>` `>=` (`7<=g.age<10` 처럼 이어 쓰기 가능), `&` 로 잇기.
+- 조건에 맞는 줄만 만들려면 `:::{for g in guests.csv where age<8}`. 여기서는 `g.` 없이 열 이름을 쓴다.
+- 한 사람 것만 미리 보려면 `where name=지민` 을 붙이고, 끝나면 지운다.
+- `:::{if}` 앞에는 빈 줄을 둔다. 빈 줄이 없으면 Typst 에서 앞 문단에 붙는다.
 
-## 기호
+## 명단
 
-- 본문의 값에 든 `~ $ * | [ ] < > _` 같은 기호는 글자 그대로 찍히도록 자동으로 처리한다.
-- `:::{card to="<<name>>"}` 처럼 속성에 들어가는 값에는 `" & % # _ $ ^ { } \ ~ < >` 를 쓸 수 없다(오류로 알린다).
+첫 줄이 열 이름이다. `.csv` `.tsv` `.xlsx` 를 읽는다. CSV 는 UTF-8 또는 CP949(한국어 Windows 엑셀의
+'CSV' 저장)면 된다. xlsx 는 `openpyxl` 이 필요하고, `명단.xlsx!손님` 처럼 시트를 고른다.
+다른 명단을 쓰려면 `:::{for}` 줄의 파일 이름을 바꾼다.
 
-## 다른 명단, 다른 문서
+## 값에 든 기호
 
-front matter의 `external:` 에서 `--data` 파일과 `deps` 의 파일 이름을 함께 바꾼다.
-`deps` 에 명단이 빠지면 명단을 고쳐도 `_external/` 의 옛 결과가 쓰인다.
+- 본문의 값은 마크다운 글로 들어간다. `& # $ _ *` 등은 그대로 찍히지만, `2. 서연` 처럼 "숫자+점"으로
+  시작하면 번호 목록이 되고, 백틱(`` ` ``)은 코드, `~` 는 빈칸이 된다.
+- `:::{card to="{{=g.name}}"}` 처럼 속성에 들어가는 값은 처리 없이 그대로 들어간다. 따옴표(`"`)가
+  있으면 거기서 **조용히 잘리고**, `& % # _` 등은 LaTeX 오류가 날 수 있다.
