@@ -29,6 +29,7 @@ preamble: |
     \setkomonofont(D2Coding)[Scale=.96]
   \fi
   \usepackage{tabularray}
+  \usepackage{ninecolors}
   \UseTblrLibrary{booktabs}
   \usepackage{graphicx}
   \usepackage[export]{adjustbox}
