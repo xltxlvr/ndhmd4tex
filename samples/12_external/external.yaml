@@ -1,0 +1,20 @@
+# ```external 블록이 부를 도구의 등록
+external:
+  py:
+    # 설치된 파이썬을 쓸 때. 값은 ndvars() 로 내놓고 본문에서 {{=이름}} 으로 쓴다.
+    run: "python3 %(src)s"
+    # 파이썬이 없는 Windows + ndhmdSuite: 위 줄 대신 아래 줄
+    # run: "ndhmdwriter --run-tool %(src)s"
+    ext: py
+    result: text            # 블록마다 result=tex|markdown|none 으로 바꿀 수 있다
+    vars: true              # ndvars() 가 쓸 변수 파일을 준다
+    prelude: clt_setup.py   # 모든 블록 앞에 붙는 공통 코드. 고치면 블록이 다시 돈다
+    deps: [clt_lib.py]      # 블록이 불러 쓰는 파일. 고치면 블록이 다시 돈다
+  plot:
+    # 그림(PDF)을 만드는 블록. 출력 경로(%(out)s)를 첫 인자로 받는다. matplotlib 이 필요하다.
+    run: "python3 %(src)s %(out)s"
+    ext: py
+    result: pdf
+    vars: true
+    prelude: clt_setup.py
+    deps: [clt_lib.py]
