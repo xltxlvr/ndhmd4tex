@@ -10,8 +10,10 @@
 
 ## 만들기
 
-    ndhmd4tex graphicstest.md --fetch-images --pdflua
-    ndhmd4tex listpars.md --pdflua
-    ndhmd4tex postittest.md --pdflua
+```
+ndhmd4tex graphicstest.md --fetch-images --pdflua
+ndhmd4tex listpars.md --pdflua
+ndhmd4tex postittest.md --pdflua
+```
 
 `--fetch-images`는 처음 한 번만 필요하다.

@@ -10,15 +10,19 @@ ndhmd4tex 의 표 반복(`:::{for}`)을 쓰므로 Python 코드나 `--external` 
 
 ## 만들기
 
-    ndhmd4tex invite.md
-    xelatex invite.tex
+```
+ndhmd4tex invite.md
+xelatex invite.tex
+```
 
 `labels.md` 도 같다.
 
 ## Typst
 
-    ndhmd2typst invite.md
-    typst compile invite.typ
+```
+ndhmd2typst invite.md
+typst compile invite.typ
+```
 
 초대장 모양은 `card.typ`, 라벨 모양은 `label.typ` 에서 고친다.
 
@@ -29,12 +33,14 @@ ndhmd4tex 의 표 반복(`:::{for}`)을 쓰므로 Python 코드나 `--external` 
 
 ## 틀
 
-    :::{for g in guests.csv}
-    {{=g.name}}
-    :::{if g.age<8}
-    조건에 맞을 때만
-    :::
-    :::
+```
+:::{for g in guests.csv}
+{{=g.name}}
+:::{if g.age<8}
+조건에 맞을 때만
+:::
+:::
+```
 
 - `{{=g.열이름}}` 은 그 줄의 값이다.
 - 일부만 만들거나 한 사람 것만 미리 보려면 `:::{for g in guests.csv where name=지민}` 처럼 `where` 를 붙인다.

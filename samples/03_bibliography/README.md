@@ -8,5 +8,7 @@
 
 ## 만들기
 
-    ndhmd4tex ndhmd_bib_numeric.md --pdflua
-    ndhmd4tex ndhmd_bib_authoryear.md --pdflua
+```
+ndhmd4tex ndhmd_bib_numeric.md --pdflua
+ndhmd4tex ndhmd_bib_authoryear.md --pdflua
+```

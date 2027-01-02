@@ -15,7 +15,9 @@
 
 ## 만들기
 
-    ndhmd2typst multicols.md
-    typst compile multicols.typ
+```
+ndhmd2typst multicols.md
+typst compile multicols.typ
+```
 
 `lagerstroemia.md`는 처음 한 번 `--fetch-images`로 URL 그림을 내려받아야 한다.

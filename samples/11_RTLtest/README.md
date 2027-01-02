@@ -8,4 +8,6 @@
 
 ## 만들기
 
-    ndhmd4tex RTLtest.md --pdflua
+```
+ndhmd4tex RTLtest.md --pdflua
+```

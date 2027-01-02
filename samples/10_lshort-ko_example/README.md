@@ -11,4 +11,6 @@ lshort-ko의 예제를 ndhmd 표기로 옮긴 긴 문서.
 
 ## 만들기
 
-    ndhmd4tex lshort-ko_example.md --pdflua
+```
+ndhmd4tex lshort-ko_example.md --pdflua
+```

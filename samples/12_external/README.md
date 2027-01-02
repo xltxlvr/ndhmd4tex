@@ -10,7 +10,9 @@
 
 ## 만들기
 
-    ndhmd4tex clt3.md --external --pdflua
+```
+ndhmd4tex clt3.md --external --pdflua
+```
 
 `python3`와 matplotlib이 필요하다. `--external`은 문서 속 코드를 실행하므로
 믿을 수 있는 원고에만 쓴다.

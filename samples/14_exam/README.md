@@ -10,8 +10,10 @@
 
 ## 만들기
 
-    ndhmd4tex exam.md --latexmk=-lualatex
-    ndhmd4tex solution.md --latexmk=-lualatex
+```
+ndhmd4tex exam.md --latexmk=-lualatex
+ndhmd4tex solution.md --latexmk=-lualatex
+```
 
 ## 교과서식 수식
 
@@ -21,11 +23,15 @@
 
 `koredumath`는 KTUG 사설 저장소에서 받을 수 있다.
 
-    tlmgr --repository https://mirror.ischo.org/KTUG/texlive/tlnet install koredumath
+```
+tlmgr --repository https://mirror.ischo.org/KTUG/texlive/tlnet install koredumath
+```
 
 설치한 뒤 `exam.md`와 `solution.md`의 `preamble+:`에서 다음 줄의 주석(`%`)을 푼다.
 
-    % \usepackage{koredumath}
+```
+% \usepackage{koredumath}
+```
 
 `koredumath`를 쓸 때 적분 기호는 `\int`가 아니라 `\dint`로 적는다.
 `questions.md`는 `\dint`로 적혀 있고, 패키지를 불러오지 않으면

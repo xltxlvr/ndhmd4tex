@@ -11,5 +11,7 @@ Overleaf example project를 바탕으로 한 영문·한글 문서.
 
 ## 만들기
 
-    ndhmd4tex standardlatexarticle.md --pdflua
-    ndhmd4tex standardlatexarticle_ko.md --pdflua
+```
+ndhmd4tex standardlatexarticle.md --pdflua
+ndhmd4tex standardlatexarticle_ko.md --pdflua
+```

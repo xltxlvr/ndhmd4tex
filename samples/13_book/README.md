@@ -11,6 +11,8 @@
 
 ## 만들기
 
-    ndhmd4tex book.md --latexmk=-lualatex
+```
+ndhmd4tex book.md --latexmk=-lualatex
+```
 
 차례가 있으므로 두 번 이상 컴파일해야 한다. `--latexmk`는 알아서 처리한다.

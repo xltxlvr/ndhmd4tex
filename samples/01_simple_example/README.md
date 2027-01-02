@@ -9,4 +9,6 @@ front matter 없이 기본 설정(`ndhmd-default.nmd`)만으로 만드는 문서
 
 ## 만들기
 
-    ndhmd4tex simple.md --pdflua
+```
+ndhmd4tex simple.md --pdflua
+```

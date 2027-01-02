@@ -7,6 +7,8 @@
 
 ## 만들기
 
-    ndhmd4tex main.md --pdflua
-    ndhmd4tex main.md --define ver=2 --pdflua
-    ndhmd4tex sub.md --list-tags
+```
+ndhmd4tex main.md --pdflua
+ndhmd4tex main.md --define ver=2 --pdflua
+ndhmd4tex sub.md --list-tags
+```

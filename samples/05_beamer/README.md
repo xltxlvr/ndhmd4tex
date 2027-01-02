@@ -8,4 +8,6 @@
 
 ## 만들기
 
-    ndhmd4tex testbeamer.md --pdflua
+```
+ndhmd4tex testbeamer.md --pdflua
+```
